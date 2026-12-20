@@ -1,0 +1,160 @@
+# Bean · Kidney Health Agent
+
+A mobile-first kidney health tracking prototype. React, Vite, Tailwind, Lucide and Recharts on the frontend; one Hono Worker, D1, Drizzle, Zod and the Vercel AI SDK with Gemini on the backend.
+
+## Local setup
+
+Requires Node 22+ and pnpm 10+.
+
+```bash
+pnpm install
+pnpm db:migrate
+pnpm db:seed # optional, synthetic Alex account only
+cp .env.example apps/api/.dev.vars
+# Add GOOGLE_GENERATIVE_AI_API_KEY to apps/api/.dev.vars to enable Gemini.
+pnpm dev
+```
+
+Open http://localhost:5173. Vite forwards `/api` to Wrangler on port 8787. Without a Gemini key, tracking works and chat reports its configuration requirement. No simulated model answers are generated. The demo badge denotes synthetic development use; do not enter real patient data into the demo.
+
+## Architecture and request lifecycle
+
+- `packages/shared/src`: strict request schemas, marker names, account-local calendar dates and deterministic totals.
+- `apps/api/src/db/schema.ts`: health, conversation and report tables, cascading foreign keys, owner/date indexes, owner/idempotency uniqueness.
+- `apps/api/src/repositories/health.ts`: D1 access with the server-derived user ID closed over by every query. A caller cannot supply ownership fields.
+- `apps/api/src/services/health.ts`: validates writes and calculates factual summaries. REST and AI tools reuse this boundary.
+- `apps/api/src/agent`: model factory, safety prompt and typed tools. Switching providers only requires replacing the factory with an SDK-compatible language model.
+- `apps/api/src/index.ts`: authentication, body limits, basic per-isolate throttling, routes and chat streaming.
+- `apps/web/src`: fixed-width mobile app, manual entry sheets, records and unit-separated charts, profile and consent-gated companion.
+
+A fluid entry travels from the form through a strict Zod schema, service, owner-scoped repository and Drizzle into D1. UTC ISO timestamps are persisted. Daily aggregation uses the user's IANA time zone, not the Worker's clock zone. Unknown urine volumes stay null. No universal fluid target or computed health score is introduced.
+
+A chat request requires explicit Gemini consent. The Worker loads only the owned conversation, persists the user's message, and streams the model response. Tools inherit the authenticated service; they never accept user IDs. Read tools return database facts. Write tools validate exact values and preserve units. A five-step limit bounds tool execution. The final response is persisted after generation. The model is instructed to clarify incomplete measurements and cannot edit or delete records.
+
+Manual creates require an `Idempotency-Key`; a unique database index prevents duplicate writes on a retry. Chat request UUIDs prevent resubmission of a previously accepted turn, and write tools key a measurement to the turn and validated payload. A failed/partial chat turn is retained for inspection; retries can return 409 to avoid uncertain repeated writes. Deletion in the UI requires confirmation.
+
+## API
+
+`GET/PATCH/DELETE /api/profile`; `GET/POST /api/{fluids,urine,blood-pressure,labs}`; `PATCH/DELETE /api/{category}/:id`; `GET /api/summary/{daily,weekly}`; `POST /api/chat`; `GET /api/conversations`; `GET/DELETE /api/conversations/:id`.
+
+Creates and updates use `measuredAt` (ISO timestamp with offset). For fluids: `amountMl`, `fluidType`. Urine: nullable `volumeMl`, `notes`. Blood pressure: `systolic`, `diastolic`. Labs: `marker`, `value`, `unit`, `notes`. The shared schemas are the canonical payload definitions. History endpoints return paginated owned records with server-side timestamp filters; the prototype UI loads pages and filters dates and periods locally. Charts never combine different lab units.
+
+Chat payload: `{ text, conversationId, requestId, consent: true }`. Response: AI SDK 5 UI message SSE, including structured tool results. Persisted history is retrieved by conversation ID.
+
+## Verification
+
+```bash
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm build
+# With pnpm dev running:
+node tests/smoke.mjs
+CHROME_PATH=/usr/bin/google-chrome node tests/browser.mjs
+```
+
+The unit suite checks validation, ownership-field rejection, time-zone boundaries, unknown volumes and service/tool wiring. API smoke checks exercise actual local D1 CRUD and retry deduplication. Browser checks verify four-screen navigation, logging dialog, 320px overflow and the 430px desktop width. Set `CHROME_PATH` to an installed Chrome-compatible executable. The browser test writes its screenshot to `/tmp/bean-home.png`.
+
+## Deployment and remaining production work
+
+1. Create a D1 database using `pnpm --filter @kidney/api exec wrangler d1 create kidney-health`. Put its actual ID in `apps/api/wrangler.jsonc`.
+2. Set `DEMO_MODE` to `false`. Configure `AUTH_ISSUER`, `AUTH_AUDIENCE`, and `AUTH_JWKS_URL` for a trusted OIDC issuer. The API verifies JWT signature, issuer, audience and subject. Demo access is restricted to localhost even when the flag is true. Firebase Google sign-in is implemented; use FIREBASE_PROJECT_ID and the Firebase setup below instead of these generic OIDC options when using Firebase.
+3. Set the Gemini key with `pnpm --filter @kidney/api exec wrangler secret put GOOGLE_GENERATIVE_AI_API_KEY`. Never ship it to the browser.
+4. Apply migrations with `pnpm --filter @kidney/api exec wrangler d1 migrations apply kidney-health --remote`, then deploy with `pnpm --filter @kidney/api deploy`.
+5. Host `apps/web/dist` behind the same origin, routing `/api/*` to the Worker. Local Vite proxying does not configure production routing. No extra hosting service is provisioned by this repository.
+
+Known prototype limits: rate limiting is per Worker isolate and must be replaced with a platform-level rule before public use. Record APIs support bounded pagination and server-side date-range filtering. Chat streams structured tool results into native health cards and charts. There is no dedicated ambiguous-write approval protocol beyond conversational clarification. Conversation history can be selected in the companion and survives refresh. Model history stores SDK UI message parts with intermediate tool inputs/results and explicit completion status. Phase 3 includes both deterministic mock-model tests and a separately executed live Gemini evaluation using synthetic data. End-to-end multi-user OIDC testing and independent privacy/security review remain necessary before handling real health information.
+
+No medical or regulatory compliance is claimed. This prototype tracks records; it does not diagnose disease or replace clinical care. No RAG, separate OCR service, background jobs, medical literature citations or medication advice is included. V1.1 adds private R2 document storage.
+
+Implementation references: [Hono D1/Drizzle guide](https://hono.dev/examples/drizzle), [AI SDK tool calling](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling). The lockfile pins the installed compatible AI SDK 5 / Google provider 2 APIs; newer major versions may change stream and tool interfaces.
+
+## Pre-commit linting
+
+Husky runs `pnpm format:check` and `pnpm lint` before each commit and blocks the commit if either check fails. Run `pnpm format` to format files with Prettier (90-column target). Run `pnpm lint:fix` to apply available automatic fixes. `pnpm install` runs the `prepare` script to register the hooks in a normal Git checkout.
+
+This workspace currently contains a read-only placeholder `.git` directory rather than a Git repository, so hook registration requires a real checkout. After restoring Git metadata, run `pnpm prepare`. To skip hook installation in CI, set `HUSKY=0`.
+
+## Firebase configuration
+
+1. In [Firebase Console](https://console.firebase.google.com/), create a project (or choose an existing one). No Firestore database is needed: health records stay in D1.
+2. Open **Build → Authentication → Get started → Sign-in method**. Enable **Google**, select the project support email, and save. Bean uses Google OAuth only.
+3. In **Project settings → General → Your apps**, register a **Web app**. Copy `apiKey`, `authDomain`, and `projectId` from its Firebase configuration.
+4. Copy `apps/web/.env.example` to `apps/web/.env.local` and fill in:
+
+```dotenv
+VITE_FIREBASE_API_KEY=your-public-web-api-key
+VITE_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
+VITE_FIREBASE_PROJECT_ID=your-project-id
+```
+
+5. In `apps/api/.dev.vars`, set:
+
+```dotenv
+FIREBASE_PROJECT_ID=your-project-id
+DEMO_MODE=false
+```
+
+6. In **Authentication → Settings → Authorized domains**, add `localhost` for development and your actual hostname for deployment. New projects may not include localhost automatically. Configure your password policy and email templates in Authentication as desired.
+7. Restart `pnpm dev`, open http://localhost:5173, and choose **Continue with Google**. You can then sign out in Profile and sign in again. Firebase Console’s Authentication Users tab lists registered users.
+
+For production, set `FIREBASE_PROJECT_ID` in the Worker's vars and `DEMO_MODE=false`; set the three `VITE_FIREBASE_*` values in the frontend build environment before `pnpm build`. The web configuration is public; never paste Firebase Admin/service-account keys into it. No Firebase Admin SDK or service-account secret is required for this Worker integration.
+
+The browser uses Firebase’s modular SDK with session persistence. It fetches a fresh valid ID token through the SDK for REST requests and chat. The Worker verifies that token with Google's published rotating keys using `jose`, with RS256, project-specific issuer and audience, required timestamp claims and a nonempty UID. Firebase configuration takes precedence over demo mode; missing or invalid tokens return 401. D1 queries continue to scope all health data to the verified UID. Conversation storage is namespaced per account and the React application unmounts on sign-out, clearing in-memory health data. Demo records are never automatically transferred into a real account.
+
+Without web configuration, the screen explains setup and offers an explicit synthetic demo only in development. Firebase and the Worker must use the same project. Live Google sign-in requires your configured Firebase project and have not been verified against a real project in this workspace. Token revocation/disabled-account checks are not performed by offline JWT verification; issued tokens may remain valid until expiry. “Delete all my data” removes D1 records and original R2 reports, not the Firebase Authentication account; account deletion can be managed in Firebase Console.
+
+References: [Firebase password authentication](https://firebase.google.com/docs/auth/web/password-auth), [Firebase ID token verification](https://firebase.google.com/docs/auth/admin/verify-id-tokens).
+
+## Google OAuth (Continue with Google)
+
+Bean supports Google sign-in through Firebase's `GoogleAuthProvider` and `signInWithPopup`. The button opens Google's account chooser; Firebase returns the same kind of ID token already verified by the Worker. No Gmail inbox scopes or additional server secrets are requested. Google sign-in creates an account automatically on first use.
+
+1. In Firebase Console, open **Authentication → Sign-in method → Google**.
+2. Enable Google, choose a **project support email**, and save.
+3. Add `localhost` and your production hostname under **Authentication → Settings → Authorized domains**.
+4. Use the same Firebase web configuration and API `FIREBASE_PROJECT_ID` described above, then restart `pnpm dev`.
+5. Click **Continue with Google**. Allow the sign-in popup if your browser blocks it.
+
+No separate Google OAuth client configuration is normally required for Firebase's default Google provider. If Firebase reports an existing account with a different provider, sign in using that provider; Bean does not silently merge accounts or health records. Live Google authorization still requires a configured Firebase project and has not been exercised here.
+
+Reference: [Firebase Google sign-in](https://firebase.google.com/docs/auth/web/google-signin).
+
+Email/password login, registration, and password reset forms have been removed from Bean. To disable password authentication at the Firebase project level as well, turn off **Email/Password** under **Authentication → Sign-in method** in Firebase Console.
+
+## Phase 2 health backend
+
+See [Phase 2 audit, API contract, examples and request lifecycle](docs/phase-2.md). Health endpoints now return `{data}` envelopes and paginated lists with `{meta}`; the frontend handles these responses. Lab units are validated against the shared marker/unit map, updates are partial, and missing or foreign-owned records return 404. Weekly summaries use seven local calendar dates. `pnpm test` includes a disposable real-D1 integration suite through Miniflare.
+
+## Phase 3 conversational agent
+
+See [Phase 3 audit, architecture, evaluation results and limitations](docs/phase-3.md).
+The companion now uses AI SDK 5 UI streaming, native tool result cards, persisted
+conversations, stop/retry controls, stable write identifiers and scoped service tools.
+Run `pnpm db:migrate` after pulling the Phase 3 message/request migration.
+
+```bash
+pnpm test                 # Deterministic tests; no model key or live data required
+pnpm eval:agent           # Opt-in: sends ONLY disposable synthetic fixtures to Gemini
+```
+
+The live suite uses the server key from `apps/api/.dev.vars` or environment variables,
+never your existing health records. It waits between model cases to respect provider
+quotas; `BEAN_LIVE_EVAL_DELAY_MS` controls pacing. API credentials stay server-side.
+Health tracking continues to work without Gemini.
+
+Styling uses Tailwind utilities in the React components. `apps/web/src/style.css` contains only the Tailwind import; custom CSS rules and imperative textarea height styling have been removed. Browser test selectors use data attributes.
+
+## V1.1 medical reports
+
+Open **Records → Reports** to upload a synthetic PDF/JPEG/PNG, consent to Gemini extraction, review the original and corrections, and explicitly confirm selected measurements. Originals stay in private R2; extraction drafts stay separate from labs. Existing agent tools see only confirmed imports with report provenance.
+
+Local R2 works through Wrangler after `pnpm db:migrate`. Remote setup still needs R2 enabled in the Cloudflare Dashboard, creation of `bean-medical-reports`, and an actual D1 ID. Real-patient uploads remain disabled by default. Do not overwrite existing `.dev.vars` when adding the optional report settings from `.env.example`.
+
+See [V1.1 architecture, API, setup, failure recovery and evaluation results](docs/v1.1-report-processing.md). Regenerate synthetic fixtures with `pnpm fixtures:reports`; run the separate live evaluation with `pnpm eval:reports` (requires the server-side Gemini key). Live evaluation failures are documented separately from deterministic test results.
+
+PDFs that permit extraction can now be imported with empty-password or supplied-password authentication. Passwords are never retained; extraction may ask again. See [PDF ingestion details and error codes](docs/pdf-ingestion.md).
+
+Biomarkers are now dynamic: type custom names and original units in manual entry or report review. The nine common biomarkers remain suggestions with existing unit checks. [Dynamic biomarker behavior and validation](docs/dynamic-biomarkers.md).
+
+Report extraction now inherits explicitly printed test/panel specimens and collection dates. Results without printed units can be confirmed without adding a unit. [Test-context and no-unit behavior](docs/report-test-context.md).

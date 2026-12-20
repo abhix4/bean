@@ -1,0 +1,55 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1797687585294,
+      "tag": "0000_motionless_talisman",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797692159089,
+      "tag": "0001_bitter_blockbuster",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797698462655,
+      "tag": "0002_curved_jubilee",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797699157282,
+      "tag": "0003_huge_proemial_gods",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797699213246,
+      "tag": "0004_abandoned_microchip",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797778410240,
+      "tag": "0005_medical_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797779480586,
+      "tag": "0006_source_medical_date",
+      "breakpoints": true
+    }
+  ]
+}

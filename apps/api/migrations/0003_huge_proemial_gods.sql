@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `lab_results_report_extraction` ON `lab_results` (`user_id`,`report_extraction_id`);

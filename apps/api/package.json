@@ -1,0 +1,26 @@
+{
+  "name": "@kidney/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "db:migrate": "wrangler d1 migrations apply kidney-health --local",
+    "db:seed": "wrangler d1 execute kidney-health --local --file seed.sql",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@ai-sdk/google": "^2.0.40",
+    "@cantoo/pdf-lib": "^2.11.1",
+    "ai": "^5.0.100",
+    "drizzle-orm": "^0.44.7",
+    "hono": "^4.10.7",
+    "jose": "^6.1.2",
+    "jpeg-js": "^0.4.4",
+    "pdf-lib": "^1.17.1",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.7",
+    "wrangler": "^4.50.0"
+  }
+}

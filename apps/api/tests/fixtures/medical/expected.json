@@ -1,0 +1,42 @@
+{
+  "printed-prescription": {
+    "type": "prescription",
+    "medications": [
+      {
+        "name": "ExampleMed A",
+        "strength": "5",
+        "dosageAmount": "one",
+        "frequency": "once daily",
+        "duration": "7 days",
+        "sourcePage": 1
+      },
+      {
+        "name": "ExampleMed B",
+        "strength": null,
+        "frequency": "1-0-1",
+        "sourcePage": 1
+      }
+    ],
+    "date": "2026-12-18",
+    "followUpDate": "2027-01-05",
+    "test": "Creatinine"
+  },
+  "missing-strength": {
+    "missing": [
+      "strength",
+      "genericName",
+      "startDate",
+      "endDate"
+    ]
+  },
+  "mixed": {
+    "types": [
+      "prescription",
+      "laboratory_report"
+    ],
+    "pages": 2
+  },
+  "handwritten": {
+    "kind": "simulated handwriting, not a real clinical handwriting benchmark"
+  }
+}

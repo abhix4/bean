@@ -1,0 +1,287 @@
+import { beforeAll, afterAll, beforeEach, describe, it, expect } from 'vitest';
+import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
+import { readFileSync, readdirSync } from 'node:fs';
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { repository } from '../src/repositories/health';
+import { healthService, measurementWarnings } from '../src/services/health';
+import { healthRoutes, type HealthEnv } from '../src/routes/health';
+import { handleError } from '../src/utils/http';
+import { calendarRange } from '../src/utils/dates';
+import { kinds, schemas } from '../../../packages/shared/src';
+let mf: Miniflare, db: D1Database;
+let a: ReturnType<typeof healthService>, b: ReturnType<typeof healthService>;
+let alice: string, bob: string;
+const instant = '2026-12-19T10:00:00+05:30';
+const payloads = {
+  fluids: { amountMl: 250, fluidType: 'Water', measuredAt: instant },
+  urine: { measuredAt: instant },
+  'blood-pressure': { systolic: 120, diastolic: 80, measuredAt: instant },
+  labs: { marker: 'Creatinine', value: 1.2, unit: 'mg/dL', measuredAt: instant },
+};
+beforeAll(async () => {
+  mf = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: 'export default {fetch(){return new Response("test")}}',
+      d1Databases: ['DB'],
+    }),
+  );
+  db = (await mf.getD1Database('DB')) as unknown as D1Database;
+  for (const file of readdirSync('apps/api/migrations')
+    .filter((f) => f.endsWith('.sql'))
+    .sort())
+    for (const statement of readFileSync('apps/api/migrations/' + file, 'utf8').split(
+      '--> statement-breakpoint',
+    ))
+      await db.prepare(statement).run();
+}, 30000);
+afterAll(async () => {
+  await mf?.dispose();
+});
+beforeEach(async () => {
+  alice = crypto.randomUUID();
+  bob = crypto.randomUUID();
+  const ar = repository(db, alice),
+    br = repository(db, bob);
+  await ar.ensureProfile('Alice', 'Asia/Kolkata');
+  await br.ensureProfile('Bob', 'UTC');
+  a = healthService(ar);
+  b = healthService(br);
+});
+function routes(user: string) {
+  const app = new Hono<HealthEnv>();
+  app.use('*', async (c, next) => {
+    c.set('userId', user);
+    await next();
+  });
+  app.onError(handleError);
+  return app.route('/api', healthRoutes);
+}
+const request = (
+  app: ReturnType<typeof routes>,
+  path: string,
+  method = 'GET',
+  body?: unknown,
+  key?: string,
+) =>
+  app.request(
+    '/api/' + path,
+    {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(key ? { 'Idempotency-Key': key } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    },
+    { DB: db },
+  );
+describe('Phase 2 with real local D1', () => {
+  it.each(kinds)('%s CRUD, UTC normalization and ownership', async (kind) => {
+    const service = a.forKind(kind);
+    const row = await service.create(payloads[kind], 'create');
+    expect(row.measuredAt).toBe('2026-12-19T04:30:00.000Z');
+    expect(row.createdAt).not.toBe(row.measuredAt);
+    expect((await service.get(row.id)).id).toBe(row.id);
+    expect((await service.page({})).meta.total).toBe(1);
+    await expect(b.forKind(kind).get(row.id)).rejects.toMatchObject({ status: 404 });
+    await expect(
+      b.forKind(kind).update(row.id, { measuredAt: '2026-12-20T00:00:00Z' }),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(b.forKind(kind).remove(row.id)).rejects.toMatchObject({ status: 404 });
+    expect((await b.forKind(kind).page({})).data).toEqual([]);
+    const updated = await service.update(row.id, { measuredAt: '2026-12-20T00:00:00Z' });
+    expect(updated.measuredAt).toBe('2026-12-20T00:00:00.000Z');
+    await service.remove(row.id);
+    await expect(service.get(row.id)).rejects.toMatchObject({ status: 404 });
+  });
+  it('supports concurrent idempotent retries and rejects key reuse with a different payload', async () => {
+    const rows = await Promise.all([
+      a.fluids.create(payloads.fluids, 'same'),
+      a.fluids.create(payloads.fluids, 'same'),
+    ]);
+    expect(rows[0].id).toBe(rows[1].id);
+    await expect(
+      a.fluids.create({ ...payloads.fluids, amountMl: 300 }, 'same'),
+    ).rejects.toMatchObject({ status: 409 });
+    expect((await a.fluids.page({})).meta.total).toBe(1);
+  });
+  it('preserves unusual values with a warning, and rejects invalid values or unsupported units', async () => {
+    const row = await a.bloodPressure.create(
+      { ...payloads['blood-pressure'], systolic: 320 },
+      'unusual',
+    );
+    expect(row.systolic).toBe(320);
+    expect(measurementWarnings('blood-pressure', row)).not.toEqual([]);
+    await expect(
+      a.fluids.create({ ...payloads.fluids, amountMl: -1 }, 'bad'),
+    ).rejects.toBeInstanceOf(z.ZodError);
+    await expect(
+      a.labs.create({ ...payloads.labs, unit: 'gallons' }, 'bad'),
+    ).rejects.toBeInstanceOf(z.ZodError);
+    expect(schemas.urine.parse(payloads.urine).volumeMl).toBeNull();
+  });
+  it('uses a local day with half-open boundaries, missing output and recorded zero', async () => {
+    await a.fluids.create(
+      { ...payloads.fluids, measuredAt: '2026-12-18T18:29:59Z' },
+      'before',
+    );
+    await a.fluids.create(
+      { ...payloads.fluids, measuredAt: '2026-12-18T18:30:00Z' },
+      'start',
+    );
+    await a.fluids.create(
+      { ...payloads.fluids, measuredAt: '2026-12-19T18:30:00Z' },
+      'end',
+    );
+    await a.urine.create(payloads.urine, 'unknown');
+    let summary = await a.summary(false, '2026-12-19');
+    expect(summary.fluidTotal).toBe(250);
+    expect(summary.urinationCount).toBe(1);
+    expect(summary.urineOutput).toBeNull();
+    await a.urine.create({ ...payloads.urine, volumeMl: 0 }, 'zero');
+    summary = await a.summary(false, '2026-12-19');
+    expect(summary.urineOutput).toBe(0);
+    expect(summary.urineVolumeEntries).toBe(1);
+  });
+  it('calculates seven calendar days and descriptive BP averages', async () => {
+    await a.fluids.create(
+      { ...payloads.fluids, measuredAt: '2026-12-13T00:00:00Z' },
+      'week-start',
+    );
+    await a.fluids.create(payloads.fluids, 'week-end');
+    await a.fluids.create(
+      { ...payloads.fluids, measuredAt: '2026-12-12T00:00:00Z' },
+      'outside',
+    );
+    await a.bloodPressure.create(payloads['blood-pressure'], 'bp1');
+    await a.bloodPressure.create(
+      { ...payloads['blood-pressure'], systolic: 130, diastolic: 90 },
+      'bp2',
+    );
+    const summary = await a.summary(true, '2026-12-19');
+    expect(summary.days).toHaveLength(7);
+    expect(summary.fluidTotal).toBe(500);
+    expect(summary.bloodPressureAverage).toEqual({
+      systolic: 125,
+      diastolic: 85,
+      count: 2,
+      unit: 'mmHg',
+    });
+    expect(calendarRange('2026-03-08', 'America/New_York')).toMatchObject({
+      from: '2026-03-08T05:00:00.000Z',
+      to: '2026-03-09T04:00:00.000Z',
+    });
+    expect(calendarRange('2026-11-01', 'America/New_York')).toMatchObject({
+      from: '2026-11-01T04:00:00.000Z',
+      to: '2026-11-02T05:00:00.000Z',
+    });
+  });
+  it('groups labs by original unit and returns chronological and latest values', async () => {
+    await a.labs.create(payloads.labs, 'one');
+    await a.labs.create(
+      { ...payloads.labs, value: 1.3, measuredAt: '2026-12-20T00:00:00Z' },
+      'two',
+    );
+    await a.labs.create({ ...payloads.labs, value: 100, unit: 'µmol/L' }, 'other-unit');
+    const history = await a.labs.history({ marker: 'Creatinine' });
+    expect(history).toHaveLength(2);
+    expect(history.find((g) => g.unit === 'mg/dL')?.records.map((r) => r.value)).toEqual([
+      1.2, 1.3,
+    ]);
+    expect(await a.labs.latest()).toHaveLength(2);
+    await expect(a.labs.compare('Creatinine', 'mg/dL')).rejects.toMatchObject({
+      code: 'INCOMPATIBLE_UNITS',
+    });
+    expect(await a.labs.compare('Creatinine', 'mg/dL', { unit: 'mg/dL' })).toHaveLength(
+      2,
+    );
+  });
+  it('returns meaningful empty summaries', async () => {
+    const summary = await a.summary(false, '2026-12-19');
+    expect(summary).toMatchObject({
+      fluidTotal: null,
+      fluidEntries: 0,
+      urinationCount: null,
+      urineOutput: null,
+      latestBloodPressure: null,
+      latestLabs: [],
+      bloodPressureAverage: null,
+    });
+  });
+  it('updates only the owned profile and deletes data with cascade', async () => {
+    await a.profiles.update({ name: 'Changed', timezone: 'America/New_York' });
+    expect((await b.profile()).name).toBe('Bob');
+    await expect(a.profiles.update({ userId: bob })).rejects.toBeInstanceOf(z.ZodError);
+    await a.fluids.create(payloads.fluids, 'one');
+    await a.profiles.remove();
+    expect(await a.fluids.list()).toEqual([]);
+    expect((await b.profile()).name).toBe('Bob');
+  });
+  it('provides REST envelopes, pagination, filters, partial PATCH and status codes', async () => {
+    const app = routes(alice);
+    const created = await request(app, 'fluids', 'POST', payloads.fluids, 'request');
+    expect(created.status).toBe(201);
+    const { data } = (await created.json()) as { data: { id: string } };
+    expect(created.headers.get('Location')).toBe('/api/fluids/' + data.id);
+    await request(app, 'fluids', 'POST', { ...payloads.fluids, amountMl: 100 }, 'second');
+    const first = await request(app, 'fluids?limit=1&page=1');
+    const body = (await first.json()) as {
+      data: unknown[];
+      meta: { hasMore: boolean; total: number };
+    };
+    expect(body.data).toHaveLength(1);
+    expect(body.meta).toMatchObject({ hasMore: true, total: 2 });
+    expect((await request(app, 'fluids?from=2027-01-01T00:00:00Z')).status).toBe(200);
+    expect(
+      (await request(app, 'fluids?from=2027-01-01T00:00:00Z&to=2026-01-01T00:00:00Z'))
+        .status,
+    ).toBe(400);
+    expect((await request(app, 'fluids?limit=101')).status).toBe(400);
+    expect(
+      (await request(app, 'fluids', 'POST', { ...payloads.fluids, userId: bob }, 'hack'))
+        .status,
+    ).toBe(400);
+    expect(
+      (await request(app, 'fluids/' + data.id, 'PATCH', { amountMl: 333 })).status,
+    ).toBe(200);
+    expect((await request(routes(bob), 'fluids/' + data.id)).status).toBe(404);
+    expect((await request(app, 'fluids/' + data.id, 'DELETE')).status).toBe(200);
+    expect((await request(app, 'fluids/' + data.id, 'DELETE')).status).toBe(404);
+    expect((await request(app, 'summary/daily?date=2026-12-19')).status).toBe(200);
+  });
+  it.each(kinds)('REST CRUD is wired for %s', async (kind) => {
+    const app = routes(alice);
+    const res = await request(app, kind, 'POST', payloads[kind], 'rest-key');
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { data: { id: string } };
+    const url = kind + '/' + body.data.id;
+    expect((await request(app, url)).status).toBe(200);
+    expect(
+      (await request(app, url, 'PATCH', { measuredAt: '2026-12-20T00:00:00Z' })).status,
+    ).toBe(200);
+    expect((await request(app, url, 'PATCH', {})).status).toBe(400);
+    expect((await request(app, url, 'DELETE')).status).toBe(200);
+  });
+  it('rejects malformed dates, IDs, JSON and profile ownership', async () => {
+    const app = routes(alice);
+    expect((await request(app, 'fluids?from=not-a-date')).status).toBe(400);
+    expect((await request(app, 'summary/daily?date=2026-02-30')).status).toBe(400);
+    expect((await request(app, 'fluids/bad%20id')).status).toBe(400);
+    expect(
+      (await request(app, 'profile', 'PATCH', { timezone: 'Not/AZone' })).status,
+    ).toBe(400);
+    expect((await request(app, 'profile', 'PATCH', { userId: bob })).status).toBe(400);
+    const malformed = await app.request(
+      '/api/fluids',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'json' },
+        body: '{',
+      },
+      { DB: db },
+    );
+    expect(malformed.status).toBe(400);
+  });
+});

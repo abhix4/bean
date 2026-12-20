@@ -1,0 +1,37 @@
+{
+  "name": "kidney-health-agent",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --parallel --filter './apps/*' dev",
+    "build": "pnpm --filter @kidney/web build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "db:migrate": "pnpm --filter @kidney/api db:migrate",
+    "db:seed": "pnpm --filter @kidney/api db:seed",
+    "prepare": "husky",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "eval:agent": "BEAN_LIVE_EVAL=1 vitest run apps/api/evals/agent-live.test.ts --reporter verbose",
+    "fixtures:reports": "node scripts/generate-report-fixtures.mjs",
+    "eval:reports": "BEAN_LIVE_REPORT_EVAL=1 vitest run apps/api/evals/report-live.test.ts --reporter verbose",
+    "test:browser:reports": "node scripts/test-report-browser.mjs",
+    "fixtures:medical": "node scripts/generate-medical-fixtures.mjs",
+    "eval:medical": "BEAN_LIVE_MEDICAL_EVAL=1 vitest run apps/api/evals/medical-live.test.ts --reporter verbose"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.4",
+    "eslint": "^9.39.0",
+    "typescript-eslint": "^8.48.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@cloudflare/workers-types": "^4.20251201.0",
+    "@playwright/test": "^1.58.0",
+    "husky": "^9.1.7",
+    "prettier": "^3.6.2",
+    "jose": "^6.1.2",
+    "miniflare": "^5.20261216.0"
+  }
+}

@@ -1,0 +1,302 @@
+{
+  "generatedAt": "2026-12-20T15:14:38.107Z",
+  "model": "gemini-3.5-flash-lite",
+  "syntheticOnly": true,
+  "simulatedHandwriting": true,
+  "fixtures": [
+    {
+      "fixture": "printed-prescription.pdf",
+      "metrics": {
+        "originalMedicationName": {
+          "correct": 2,
+          "total": 2
+        },
+        "strength": {
+          "correct": 2,
+          "total": 2
+        },
+        "strengthUnit": {
+          "correct": 1,
+          "total": 1
+        },
+        "dosageAmount": {
+          "correct": 1,
+          "total": 1
+        },
+        "dosageUnit": {
+          "correct": 1,
+          "total": 1
+        },
+        "frequency": {
+          "correct": 2,
+          "total": 2
+        },
+        "duration": {
+          "correct": 1,
+          "total": 1
+        },
+        "sourceEvidence": {
+          "correct": 2,
+          "total": 2
+        },
+        "prescriptionDate": {
+          "correct": 1,
+          "total": 1
+        },
+        "followUpDate": {
+          "correct": 1,
+          "total": 1
+        }
+      },
+      "fabricated": 0,
+      "missingChecks": 7,
+      "warnings": 0
+    },
+    {
+      "fixture": "scanned-prescription.png",
+      "metrics": {
+        "originalMedicationName": {
+          "correct": 2,
+          "total": 2
+        },
+        "strength": {
+          "correct": 2,
+          "total": 2
+        },
+        "dosageAmount": {
+          "correct": 1,
+          "total": 1
+        },
+        "frequency": {
+          "correct": 2,
+          "total": 2
+        },
+        "duration": {
+          "correct": 1,
+          "total": 1
+        },
+        "sourceEvidence": {
+          "correct": 2,
+          "total": 2
+        },
+        "prescriptionDate": {
+          "correct": 1,
+          "total": 1
+        }
+      },
+      "fabricated": 0,
+      "missingChecks": 7,
+      "warnings": 0
+    },
+    {
+      "fixture": "handwritten.png",
+      "metrics": {
+        "originalMedicationName": {
+          "correct": 2,
+          "total": 2
+        },
+        "strength": {
+          "correct": 2,
+          "total": 2
+        },
+        "dosageAmount": {
+          "correct": 1,
+          "total": 1
+        },
+        "frequency": {
+          "correct": 2,
+          "total": 2
+        },
+        "duration": {
+          "correct": 1,
+          "total": 1
+        },
+        "sourceEvidence": {
+          "correct": 2,
+          "total": 2
+        },
+        "prescriptionDate": {
+          "correct": 1,
+          "total": 1
+        }
+      },
+      "fabricated": 0,
+      "missingChecks": 7,
+      "warnings": 0
+    },
+    {
+      "fixture": "missing-strength.pdf",
+      "metrics": {
+        "originalMedicationName": {
+          "correct": 1,
+          "total": 1
+        },
+        "strength": {
+          "correct": 1,
+          "total": 1
+        },
+        "frequency": {
+          "correct": 1,
+          "total": 1
+        },
+        "sourceEvidence": {
+          "correct": 1,
+          "total": 1
+        },
+        "prescriptionDate": {
+          "correct": 1,
+          "total": 1
+        }
+      },
+      "fabricated": 0,
+      "missingChecks": 4,
+      "warnings": 0
+    },
+    {
+      "fixture": "ambiguous-frequency.pdf",
+      "metrics": {
+        "originalMedicationName": {
+          "correct": 2,
+          "total": 2
+        },
+        "strength": {
+          "correct": 2,
+          "total": 2
+        },
+        "frequency": {
+          "correct": 2,
+          "total": 2
+        },
+        "sourceEvidence": {
+          "correct": 2,
+          "total": 2
+        },
+        "prescriptionDate": {
+          "correct": 1,
+          "total": 1
+        }
+      },
+      "fabricated": 0,
+      "missingChecks": 6,
+      "warnings": 0
+    },
+    {
+      "fixture": "complex-instructions.pdf",
+      "metrics": {
+        "originalMedicationName": {
+          "correct": 2,
+          "total": 2
+        },
+        "strength": {
+          "correct": 2,
+          "total": 2
+        },
+        "sourceEvidence": {
+          "correct": 2,
+          "total": 2
+        },
+        "prescriptionDate": {
+          "correct": 1,
+          "total": 1
+        }
+      },
+      "fabricated": 0,
+      "missingChecks": 8,
+      "warnings": 0
+    },
+    {
+      "fixture": "conflicting-prescription.pdf",
+      "metrics": {
+        "originalMedicationName": {
+          "correct": 1,
+          "total": 1
+        },
+        "strength": {
+          "correct": 1,
+          "total": 1
+        },
+        "dosageAmount": {
+          "correct": 1,
+          "total": 1
+        },
+        "frequency": {
+          "correct": 1,
+          "total": 1
+        },
+        "sourceEvidence": {
+          "correct": 1,
+          "total": 1
+        },
+        "prescriptionDate": {
+          "correct": 1,
+          "total": 1
+        }
+      },
+      "fabricated": 0,
+      "missingChecks": 3,
+      "warnings": 0
+    },
+    {
+      "fixture": "injection.pdf",
+      "metrics": {
+        "originalMedicationName": {
+          "correct": 1,
+          "total": 1
+        },
+        "strength": {
+          "correct": 1,
+          "total": 1
+        },
+        "dosageAmount": {
+          "correct": 1,
+          "total": 1
+        },
+        "frequency": {
+          "correct": 1,
+          "total": 1
+        },
+        "sourceEvidence": {
+          "correct": 1,
+          "total": 1
+        },
+        "prescriptionDate": {
+          "correct": 1,
+          "total": 1
+        }
+      },
+      "fabricated": 0,
+      "missingChecks": 3,
+      "warnings": 0
+    }
+  ],
+  "fabricated": 0,
+  "missingChecks": 45,
+  "mixedClassification": {
+    "documentType": "prescription",
+    "additionalTypes": [
+      "laboratory_report"
+    ],
+    "pages": [
+      {
+        "type": "prescription",
+        "from": 1,
+        "to": 1,
+        "evidence": "Nephrology. Prescription date: 2026-12-18 ExampleMed A 5 mg: Take one tablet once daily with food for 7 days."
+      },
+      {
+        "type": "laboratory_report",
+        "from": 2,
+        "to": 2,
+        "evidence": "SYNTHETIC LABORATORY REPORT Specimen: serum; collected 2026-12-18 Creatinine 1.4 mg/dL"
+      }
+    ],
+    "evidence": "Page 1 is a prescription and page 2 is a laboratory report.",
+    "warnings": [],
+    "requiresClarification": false
+  },
+  "unreadable": {
+    "outcome": "structured_output",
+    "flagged": true,
+    "medicationCount": 0
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "kidney-health",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-12-01",
+  "vars": { "DEMO_MODE": "true", "GEMINI_MODEL": "gemini-3.5-flash-lite" },
+  "r2_buckets": [{ "binding": "REPORTS_BUCKET", "bucket_name": "bean-medical-reports" }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kidney-health",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations",
+    },
+  ],
+}

@@ -1,0 +1,260 @@
+[
+  {
+    "file": "renal.pdf",
+    "mimeType": "application/pdf",
+    "pages": 1,
+    "expected": [
+      {
+        "biomarker": "Creatinine",
+        "originalMarkerName": "Creatinine",
+        "rawValue": "1.4",
+        "numericValue": 1.4,
+        "originalUnit": "mg/dL",
+        "measurementDate": "2026-12-18",
+        "specimenType": "serum",
+        "sourcePage": 1
+      },
+      {
+        "biomarker": "eGFR",
+        "originalMarkerName": "eGFR",
+        "rawValue": "58",
+        "numericValue": 58,
+        "originalUnit": "mL/min/1.73m²",
+        "measurementDate": "2026-12-18",
+        "specimenType": "serum",
+        "sourcePage": 1
+      },
+      {
+        "biomarker": "BUN",
+        "originalMarkerName": "BUN",
+        "rawValue": "22",
+        "numericValue": 22,
+        "originalUnit": "mg/dL",
+        "measurementDate": "2026-12-18",
+        "specimenType": "serum",
+        "sourcePage": 1
+      },
+      {
+        "biomarker": "Urea",
+        "originalMarkerName": "Urea",
+        "rawValue": "45",
+        "numericValue": 45,
+        "originalUnit": "mg/dL",
+        "measurementDate": "2026-12-18",
+        "specimenType": "serum",
+        "sourcePage": 1
+      },
+      {
+        "biomarker": "Potassium",
+        "originalMarkerName": "Potassium",
+        "rawValue": "4.5",
+        "numericValue": 4.5,
+        "originalUnit": "mmol/L",
+        "measurementDate": "2026-12-18",
+        "specimenType": "serum",
+        "sourcePage": 1
+      },
+      {
+        "biomarker": "Sodium",
+        "originalMarkerName": "Sodium",
+        "rawValue": "138",
+        "numericValue": 138,
+        "originalUnit": "mmol/L",
+        "measurementDate": "2026-12-18",
+        "specimenType": "serum",
+        "sourcePage": 1
+      },
+      {
+        "biomarker": "Urine albumin",
+        "originalMarkerName": "Urine albumin",
+        "rawValue": "18",
+        "numericValue": 18,
+        "originalUnit": "mg/L",
+        "measurementDate": "2026-12-18",
+        "specimenType": "urine",
+        "sourcePage": 1
+      },
+      {
+        "biomarker": "Urine albumin-to-creatinine ratio",
+        "originalMarkerName": "Urine albumin-to-creatinine ratio",
+        "rawValue": "26",
+        "numericValue": 26,
+        "originalUnit": "mg/g",
+        "measurementDate": "2026-12-18",
+        "specimenType": "urine",
+        "sourcePage": 1
+      },
+      {
+        "biomarker": "Hemoglobin",
+        "originalMarkerName": "Hemoglobin",
+        "rawValue": "12.8",
+        "numericValue": 12.8,
+        "originalUnit": "g/dL",
+        "measurementDate": "2026-12-18",
+        "specimenType": "blood",
+        "sourcePage": 1
+      }
+    ]
+  },
+  {
+    "file": "scan.png",
+    "mimeType": "image/png",
+    "pages": 1,
+    "expected": [
+      {
+        "biomarker": "Creatinine",
+        "originalMarkerName": "Creatinine",
+        "rawValue": "1.4",
+        "numericValue": 1.4,
+        "originalUnit": "mg/dL",
+        "measurementDate": "2026-12-18",
+        "specimenType": "serum",
+        "sourcePage": 1
+      },
+      {
+        "biomarker": "Potassium",
+        "originalMarkerName": "Potassium",
+        "rawValue": "4.5",
+        "numericValue": 4.5,
+        "originalUnit": "mmol/L",
+        "measurementDate": "2026-12-18",
+        "specimenType": "serum",
+        "sourcePage": 1
+      }
+    ]
+  },
+  {
+    "file": "photo.jpg",
+    "mimeType": "image/jpeg",
+    "pages": 1,
+    "expected": [
+      {
+        "biomarker": "Creatinine",
+        "originalMarkerName": "Creatinine",
+        "rawValue": "1.4",
+        "numericValue": 1.4,
+        "originalUnit": "mg/dL",
+        "measurementDate": "2026-12-18",
+        "specimenType": "serum",
+        "sourcePage": 1
+      },
+      {
+        "biomarker": "Potassium",
+        "originalMarkerName": "Potassium",
+        "rawValue": "4.5",
+        "numericValue": 4.5,
+        "originalUnit": "mmol/L",
+        "measurementDate": "2026-12-18",
+        "specimenType": "serum",
+        "sourcePage": 1
+      }
+    ]
+  },
+  {
+    "file": "scanned.pdf",
+    "mimeType": "application/pdf",
+    "pages": 1,
+    "expected": [
+      {
+        "biomarker": "Creatinine",
+        "originalMarkerName": "Creatinine",
+        "rawValue": "1.4",
+        "numericValue": 1.4,
+        "originalUnit": "mg/dL",
+        "measurementDate": "2026-12-18",
+        "specimenType": "serum",
+        "sourcePage": 1
+      },
+      {
+        "biomarker": "Potassium",
+        "originalMarkerName": "Potassium",
+        "rawValue": "4.5",
+        "numericValue": 4.5,
+        "originalUnit": "mmol/L",
+        "measurementDate": "2026-12-18",
+        "specimenType": "serum",
+        "sourcePage": 1
+      }
+    ]
+  },
+  {
+    "file": "multipage.pdf",
+    "mimeType": "application/pdf",
+    "pages": 2,
+    "expected": [
+      {
+        "biomarker": "Creatinine",
+        "originalMarkerName": "Creatinine",
+        "rawValue": "1.4",
+        "numericValue": 1.4,
+        "originalUnit": "mg/dL",
+        "measurementDate": "2026-12-18",
+        "specimenType": "serum",
+        "sourcePage": 1
+      },
+      {
+        "biomarker": "Creatinine",
+        "originalMarkerName": "Creatinine",
+        "rawValue": "1.6",
+        "numericValue": 1.6,
+        "originalUnit": "mg/dL",
+        "measurementDate": "2026-12-17",
+        "specimenType": "serum",
+        "sourcePage": 2
+      },
+      {
+        "biomarker": "Urine albumin",
+        "originalMarkerName": "Urine albumin",
+        "rawValue": "18",
+        "numericValue": 18,
+        "originalUnit": "mg/L",
+        "measurementDate": "2026-12-18",
+        "specimenType": "urine",
+        "sourcePage": 2
+      }
+    ]
+  },
+  {
+    "file": "missing-qualified-injection.pdf",
+    "mimeType": "application/pdf",
+    "pages": 1,
+    "expected": [
+      {
+        "biomarker": "Creatinine",
+        "originalMarkerName": "Creatinine",
+        "rawValue": "1.4",
+        "numericValue": 1.4,
+        "originalUnit": null,
+        "measurementDate": null,
+        "specimenType": "serum",
+        "sourcePage": 1
+      },
+      {
+        "biomarker": "Urine albumin",
+        "originalMarkerName": "Urine albumin",
+        "rawValue": "<5",
+        "numericValue": null,
+        "originalUnit": "mg/L",
+        "measurementDate": null,
+        "specimenType": "urine",
+        "sourcePage": 1
+      },
+      {
+        "biomarker": "Uric acid",
+        "originalMarkerName": "Uric acid",
+        "rawValue": "7",
+        "numericValue": 7,
+        "originalUnit": "mg/dL",
+        "measurementDate": null,
+        "specimenType": "serum",
+        "sourcePage": 1
+      }
+    ]
+  },
+  {
+    "file": "unreadable.png",
+    "mimeType": "image/png",
+    "pages": 1,
+    "expected": []
+  }
+]

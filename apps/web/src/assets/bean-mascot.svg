@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="128" height="128" fill="none" role="img" aria-label="Bean">
+  <title>Bean</title>
+  <style>
+    .bean-body, .bean-eyes, .bean-gaze { transform-box: fill-box; transform-origin: center; }
+    @media (prefers-reduced-motion: no-preference) {
+      .bean-body { animation: bean-sway 6.1s ease-in-out infinite; }
+      .bean-eyes { animation: bean-blink 6.1s ease-in-out infinite; }
+      .bean-gaze { animation: bean-look 6.1s ease-in-out infinite; }
+    }
+    @keyframes bean-sway {
+      0%, 25%, 100% { transform: none; }
+      40% { transform: translateY(-1px) rotate(3deg); }
+      55% { transform: translateY(1px) rotate(-3deg); }
+      70% { transform: rotate(1deg); }
+    }
+    @keyframes bean-blink {
+      0%, 11%, 15%, 75%, 79%, 100% { transform: scaleY(1); }
+      13%, 77% { transform: scaleY(.08); }
+    }
+    @keyframes bean-look {
+      0%, 18%, 72%, 100% { transform: none; }
+      25%, 40% { transform: translate(1.5px, 1px); }
+      50%, 65% { transform: translate(-1px, .5px); }
+    }
+  </style>
+  <g transform="translate(100 0) scale(-1 1)">
+  <g class="bean-body">
+    <g transform="translate(5 0)">
+      <path d="M51 9C27 6 10 25 10 50C10 76 27 95 50 92C68 90 77 76 67 64C64 57 61 57 61 50C61 43 66 42 69 33C77 18 65 10 51 9Z"
+        fill="#F7C4C0" stroke="#BD7F85" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M24 24C18 31 16 40 17 47" stroke="#FFF0E8" stroke-width="4.5" stroke-linecap="round"/>
+      <ellipse cx="20" cy="55" rx="6.5" ry="4" fill="#EF97A8" opacity=".75"/>
+      <ellipse cx="49" cy="55" rx="6" ry="3.8" fill="#EF97A8" opacity=".75"/>
+      <g class="bean-eyes" fill="#FFFFFF">
+        <ellipse cx="27" cy="41" rx="8" ry="8.7"/>
+        <ellipse cx="44" cy="41" rx="8" ry="8.7"/>
+        <g class="bean-gaze" fill="#3D2C39">
+          <ellipse cx="28" cy="42" rx="5.1" ry="5.7"/>
+          <ellipse cx="45" cy="42" rx="5.1" ry="5.7"/>
+          <circle cx="26.5" cy="39.5" r="1.8" fill="#FFFFFF"/>
+          <circle cx="43.5" cy="39.5" r="1.8" fill="#FFFFFF"/>
+          <circle cx="29.5" cy="44" r=".85" fill="#FFFFFF"/>
+          <circle cx="46.5" cy="44" r=".85" fill="#FFFFFF"/>
+        </g>
+      </g>
+      <path d="M30 55Q36 58 42 55C41 64 31 64 30 55Z" fill="#874F63"/>
+      <path d="M33 60Q36 57.5 39 60Q36 63 33 60Z" fill="#F49BAB"/>
+    </g>
+  </g>
+  </g>
+</svg>
