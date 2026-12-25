@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, browserSessionPersistence, setPersistence } from 'firebase/auth';
+import { getAuth, browserLocalPersistence, setPersistence } from 'firebase/auth';
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -10,7 +10,7 @@ export const firebaseConfigured = Boolean(
 );
 export const auth = firebaseConfigured ? getAuth(initializeApp(config)) : null;
 export const persistenceReady = auth
-  ? setPersistence(auth, browserSessionPersistence)
+  ? setPersistence(auth, browserLocalPersistence)
   : Promise.resolve();
 export async function authHeaders(): Promise<Record<string, string>> {
   if (!auth?.currentUser) return {};
