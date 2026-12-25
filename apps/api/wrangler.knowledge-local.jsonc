@@ -14,14 +14,14 @@
     "DOCUMENT_JOB_MAX_ATTEMPTS": "3",
     "KNOWLEDGE_LOCAL_MODE": "true",
     "KNOWLEDGE_ADMIN_UIDS": "demo",
-    "KNOWLEDGE_PARSER_URL": "http://127.0.0.1:8791"
+    "KNOWLEDGE_PARSER_URL": "http://127.0.0.1:8791",
   },
   "queues": {
     "producers": [
       {
         "binding": "DOCUMENT_JOBS",
-        "queue": "bean-document-jobs"
-      }
+        "queue": "bean-document-jobs",
+      },
     ],
     "consumers": [
       {
@@ -29,32 +29,32 @@
         "max_batch_size": 5,
         "max_batch_timeout": 5,
         "max_retries": 3,
-        "dead_letter_queue": "bean-document-jobs-dlq"
-      }
-    ]
+        "dead_letter_queue": "bean-document-jobs-dlq",
+      },
+    ],
   },
   "r2_buckets": [
     {
       "binding": "REPORTS_BUCKET",
-      "bucket_name": "bean-medical-reports"
+      "bucket_name": "bean-medical-reports",
     },
     {
       "binding": "KNOWLEDGE_BUCKET",
-      "bucket_name": "bean-medical-knowledge-dev"
-    }
+      "bucket_name": "bean-medical-knowledge-dev",
+    },
   ],
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "kidney-health",
       "database_id": "00000000-0000-0000-0000-000000000000",
-      "migrations_dir": "migrations"
+      "migrations_dir": "migrations",
     },
     {
       "binding": "KNOWLEDGE_DB",
       "database_name": "bean-knowledge",
       "database_id": "11111111-1111-4111-8111-111111111111",
-      "migrations_dir": "knowledge-migrations"
-    }
-  ]
+      "migrations_dir": "knowledge-migrations",
+    },
+  ],
 }

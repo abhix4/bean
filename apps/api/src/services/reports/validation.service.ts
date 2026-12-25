@@ -32,10 +32,9 @@ export function sanitizeAdvisorySuggestions(
     validLabUnit(marker, suggestions.unit)
       ? suggestions.unit
       : null;
-  const isUrineMarker = [
-    'Urine albumin',
-    'Urine albumin-to-creatinine ratio',
-  ].includes(marker);
+  const isUrineMarker = ['Urine albumin', 'Urine albumin-to-creatinine ratio'].includes(
+    marker,
+  );
   const specimen =
     !item.specimenType &&
     suggestions.specimenType &&

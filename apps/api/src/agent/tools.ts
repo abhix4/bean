@@ -130,10 +130,7 @@ export function tools(s: ReturnType<typeof healthService>, ctx: AgentContext) {
           throw new ClarificationNeeded(
             'Please explicitly ask me to save this health event before I record it.',
           );
-        if (
-          !description ||
-          !source.toLowerCase().includes(description.toLowerCase())
-        )
+        if (!description || !source.toLowerCase().includes(description.toLowerCase()))
           throw new ClarificationNeeded(
             'Please state the health event you want recorded using the same words.',
           );

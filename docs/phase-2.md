@@ -28,16 +28,16 @@ Updates and deletes of absent or foreign-owned records return the same 404. Prof
 
 ## Endpoint contract
 
-| Method               | Path                                                            | Result                                                 |
-| -------------------- | --------------------------------------------------------------- | ------------------------------------------------------ |
-| GET / PATCH / DELETE | `/api/profile`                                                  | Read, partial update, delete profile and owned data    |
+| Method               | Path                                                                         | Result                                                 |
+| -------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------ |
+| GET / PATCH / DELETE | `/api/profile`                                                               | Read, partial update, delete profile and owned data    |
 | GET / POST           | `/api/fluids`, `/api/urine`, `/api/blood-pressure`, `/api/labs`, `/api/logs` | Paginated history / create                             |
-| GET / PATCH / DELETE | Each collection followed by `/:id`                              | Read / partial update / delete owned measurement       |
-| GET                  | `/api/summary/daily?date=YYYY-MM-DD`                            | Local calendar day; defaults to today                  |
-| GET                  | `/api/summary/weekly?date=YYYY-MM-DD`                           | Seven local calendar dates ending on the selected date |
-| GET                  | `/api/blood-pressure/analytics/summary`                         | Latest reading and descriptive averages                |
-| GET                  | `/api/labs/analytics/history?marker=Creatinine`                 | Chronological records grouped by exact original unit   |
-| GET                  | `/api/labs/analytics/latest`                                    | Latest measurement per marker and exact unit           |
+| GET / PATCH / DELETE | Each collection followed by `/:id`                                           | Read / partial update / delete owned measurement       |
+| GET                  | `/api/summary/daily?date=YYYY-MM-DD`                                         | Local calendar day; defaults to today                  |
+| GET                  | `/api/summary/weekly?date=YYYY-MM-DD`                                        | Seven local calendar dates ending on the selected date |
+| GET                  | `/api/blood-pressure/analytics/summary`                                      | Latest reading and descriptive averages                |
+| GET                  | `/api/labs/analytics/history?marker=Creatinine`                              | Chronological records grouped by exact original unit   |
+| GET                  | `/api/labs/analytics/latest`                                                 | Latest measurement per marker and exact unit           |
 
 History query parameters: `from` (inclusive ISO timestamp), `to` (exclusive ISO timestamp), `page` (default 1), `limit` (default 50, maximum 100), `order` (`asc` or `desc`). Labs additionally support `marker` and `unit`. Filters apply in SQL before pagination. Invalid ranges or units return 400. Ordering uses measurement time, creation time and ID to stabilize ties.
 

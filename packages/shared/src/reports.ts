@@ -21,9 +21,7 @@ export const reportTestSchema = z
 export const measurementAdvisorySchema = z
   .object({
     unit: z.string().max(80).nullable(),
-    specimenType: z
-      .enum(['serum', 'plasma', 'blood', 'whole blood', 'urine'])
-      .nullable(),
+    specimenType: z.enum(['serum', 'plasma', 'blood', 'whole blood', 'urine']).nullable(),
   })
   .strict();
 export const extractedMeasurementSchema = z

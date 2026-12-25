@@ -273,9 +273,7 @@
   "missingChecks": 45,
   "mixedClassification": {
     "documentType": "prescription",
-    "additionalTypes": [
-      "laboratory_report"
-    ],
+    "additionalTypes": ["laboratory_report"],
     "pages": [
       {
         "type": "prescription",
