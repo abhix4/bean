@@ -1,0 +1,266 @@
+{
+  "scope": "Existing authorized development artifacts; in-memory hybrid candidate retrieval only, not the published Worker integration or clinical validation",
+  "corpusPath": ".bean-knowledge/evaluation/intechopen-1175051/development/69543069205dad323694cad8322daa5d7feef6660eeaf53b08ba18624074209d.chunks.json",
+  "embeddingIdentity": "local:BAAI/bge-base-en-v1.5:a5beb1e3e68b9ab74eb54cfd186867f64f240e1a:cls:l2:v1",
+  "chunkCount": 64,
+  "medicalValidation": false,
+  "independentSources": 1,
+  "pilotMinimumSources": 2,
+  "pilotExpectedResult": "insufficient",
+  "results": [
+    {
+      "query": "kidney function",
+      "topMatches": [
+        {
+          "chunkId": "97f1e41b21aae6e66f1ae51774f7aa324ed7e81020cd70b04274d6858eb70391",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 3,
+          "pageEnd": 4,
+          "blockIds": [
+            "4d200e8e5f5a339c9e569d56e0676d6c17bf4f284ded1964d528b1c7deccb77c",
+            "84ff65597fb08cc66d973d8565c0cbfb53d5f6ad8120bc1c87db27e9418adeec",
+            "08f5fbf8b07850d63592a46ff94fe3240a214f3d4c5176a19eeb40025f5d63d7",
+            "c44240b59b0430c11bb8914c41a73c2971e0c519acd9f66b83fc2117c336f931",
+            "f635a0cf7a149759307c2bace332943bab9a78a005cc76088ae4400db3216b73",
+            "4777b7d68f91308d8f6eae69c69620b8f541af4560d95586b4b3304d72064721"
+          ],
+          "contentHash": "bae2767517f089d7bdbf78dd96bcdf61503dd264babebf84740802625284d35b"
+        },
+        {
+          "chunkId": "ff29e174633858ba23f76a7b754b2b25766c0bdb155d9f5e60f44ae1fd1c9181",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "blockIds": [
+            "93c84003bc5d69bb4c0fe629c52e57150dd24438a9b06c1e5ac439da8e871a76",
+            "d2d3a843cbc32fec2d7f1e66c6702b34b97b40e4ba2dbcc2219370fd0ac7dc79"
+          ],
+          "contentHash": "120769bbee0d2f428adeb6d574b2d4ad7c5c04d67189b417bda1ed76368f9daf"
+        },
+        {
+          "chunkId": "58c09061d8b81d44375a36d306f6fab96821f97cbcd5c9179d800aa6ff6f2ed4",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 1,
+          "pageEnd": 1,
+          "blockIds": [
+            "f90424ab6ea1876f9b8fa4d99ac851e3ebbcddc3fb82c17127878cb0f11636ba",
+            "812d165daf728011d89e6852dd302c53d0165b9addbcd9f242b8d1248a5538c7",
+            "23bdcbef45d5f13551684231f5a6b77a3086c08bfef30ac8f2f35643aa4cbc35"
+          ],
+          "contentHash": "015bdf2201038f60c1e527b68a31c3e2256f61ed8e5ddd460cad83df2050a692"
+        },
+        {
+          "chunkId": "a7baee27e1181a4fcef156635fa2f30a650569c1302c7622e5a132a21302aa84",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 7,
+          "pageEnd": 8,
+          "blockIds": [
+            "6b2051c4b7f6fd0926f99ef45eba3dbb40d5fa7f76daddbfad18a55b10f1b522",
+            "78672ad9ceb6c1b456a4af375b6d6914f9d66af34c46235138f60316a02026b7"
+          ],
+          "contentHash": "37629d746f69f3b25e2353ea82e579c20dcd221ba81d3d03aaaeaa2e00b88993"
+        },
+        {
+          "chunkId": "3e38dc55b01026d38ef094b5879ce4b906b5c45ecec6fb00363345330f487ed1",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 9,
+          "pageEnd": 9,
+          "blockIds": [
+            "f4b8c90b542ac432767953148175d1df1927cea88734e1a9e673d2135c0036d5"
+          ],
+          "contentHash": "12a4ba958aed01bbd29d81c4174bf07e4a23919bac6393532f581b9058f13e5a"
+        }
+      ]
+    },
+    {
+      "query": "eGFR",
+      "topMatches": [
+        {
+          "chunkId": "5db01c3ceb9777a7e7a228b7500e2e7d83b135b090b452f1237d8d3eada159dd",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 11,
+          "pageEnd": 11,
+          "blockIds": [
+            "c94b482eb928f141ff479dbc5f0a1cfe821231806fd31aa906ab45c94be66bfc",
+            "df395f7254d7b80028bf40bb341f5b57f2ded9cba9fd16b3f52b1805673b3b0a"
+          ],
+          "contentHash": "638a8dfcc3b454d0dcc161d77cfbbf5943a7e513dcb2d59472795bb099e673ad"
+        },
+        {
+          "chunkId": "3e38dc55b01026d38ef094b5879ce4b906b5c45ecec6fb00363345330f487ed1",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 9,
+          "pageEnd": 9,
+          "blockIds": [
+            "f4b8c90b542ac432767953148175d1df1927cea88734e1a9e673d2135c0036d5"
+          ],
+          "contentHash": "12a4ba958aed01bbd29d81c4174bf07e4a23919bac6393532f581b9058f13e5a"
+        },
+        {
+          "chunkId": "a8e8245181cebeccaa79db26f0172b901982bebdf3d030ed765484bfa4e7fa76",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 7,
+          "pageEnd": 7,
+          "blockIds": [
+            "f49945246d4cb52cf39f8e27d8b726592e68497c6f28bae685fb6a48fd645e67",
+            "e5b942d1cd31030c0661500c7f09766c31f2fcbf29bf184e45a75a7fed04b073"
+          ],
+          "contentHash": "d84503d8df5a4a6d87d6b4af628dc6b424028aba9542887f8c7467e6feae2a52"
+        },
+        {
+          "chunkId": "c7ec032f0fd9508c845b35a6d91108bc30d78d7f00ee7ef752c5ce476c49db81",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 10,
+          "pageEnd": 10,
+          "blockIds": [
+            "669adc2a7df96bc363f97771bb52796fb02f72694a51319d864f1d45ea831844",
+            "b8054aef408ffae4341a38295bc86a9321bdfe616ce8a04bb624c0fff06eba7d",
+            "f670b17bfd889ea1e44ea9b5efd79696fdd919b2a4ec8dac146730bc896823aa"
+          ],
+          "contentHash": "700fa6aaa09999ea64efc2865d54013a96ce3e05a3918769facbc25cba623f20"
+        },
+        {
+          "chunkId": "d8f29a37a1cd071ad7a484a0d7ba270403933fb39df66ea9ac3c0b71a5d42bde",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 7,
+          "pageEnd": 7,
+          "blockIds": [
+            "8a3430b18edda94677d83bdfe8bb0c1a24675662a37a9a30c4c0efe151473edb",
+            "0eec1f13b7fe3122f0466909d637f3a2755e1921534c6f5b2ecee8494b89ad7e"
+          ],
+          "contentHash": "509383cb1054be833225ed92d4c1c16d6a6d60396289cf351ebc2cfe4cb2ccf4"
+        }
+      ]
+    },
+    {
+      "query": "urine albumin",
+      "topMatches": [
+        {
+          "chunkId": "11a0d94b5e6663a32163d550fa62fe08d7758f2b47346cd44f82a99a3044cfa7",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 2,
+          "pageEnd": 2,
+          "blockIds": [
+            "042d29a60ba809e1b5417b889e7aa9dda8ffa4da7586e38c46ba32960c74c67e",
+            "14fec5132668dad9cdb07ce24d9a8bf125c335bf9d472b82d8017f0ccad1fe7f"
+          ],
+          "contentHash": "2d28a2089515eb19b2c750081d6e75f1ef29985ea459679b6a37060e3c568d7d"
+        },
+        {
+          "chunkId": "8cdc9eac48c41f73d1c44f1ee3426865590e17f028df3c9a1b5ba55242896b31",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "blockIds": [
+            "cbd218954955f2584b0f6537a8cff80094cb6829512f5f62a3c87ceda340a2fe",
+            "084d9e05de54d2d88a5866fbdef0632fc0e1d5ac0897694fb72f6397349d9fcb",
+            "3ff608c7f506f4c7e661edd5ce71994d83ae0037c4da7344801b6ef3152e18bb"
+          ],
+          "contentHash": "dfd4fb864b11f1f60a6fbbabb549a54ac958c83d94ee94a94361fa03d80d3fbd"
+        },
+        {
+          "chunkId": "b559fa7092e8511260e984254cb314b9dbe5895184cf949b891a95a4d9fef3c2",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 19,
+          "pageEnd": 19,
+          "blockIds": [
+            "26717e5c781e5b82a6d646f322605d2f45c44557a27e03d80f4fc928a3852a0c",
+            "b71d167b10140cd79aa3f2797edcee2d124b7f4a8f5047dbf9035bd17b09fb6a",
+            "1e4bf75d88f73afbc415e4ef69abfcb5076a2cf5daecdce90f0dc95174cda658",
+            "61984f57a0ba50883603dfd530cb2fdafc05687579400657c0ebb0c0e4a1c854",
+            "d4db06ace984fa1d89cb7473f090998caa597ec07f1647385e8092c5028594cf"
+          ],
+          "contentHash": "ec98b8efbd4b6419ad88198188e70313b62a3a8e18cdd97951a2e780c2052d19"
+        },
+        {
+          "chunkId": "c70013c392641293707500c9a8b566439ae83abdea9b1465612fdd5851aba3e9",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 9,
+          "pageEnd": 9,
+          "blockIds": [
+            "4588d3f026fd5f1cf07de5885f2089c25af0addd7995d7c8d3dc39ac2ff6c0d4",
+            "d11b0fe148ff704663856054e768ca9074f78cb0377accedb4489cfc09768e24"
+          ],
+          "contentHash": "628048fb4d0576b71f0a402f6c08558c60046cb1506e55fc31167d89c93b1d32"
+        },
+        {
+          "chunkId": "6b22c735957a2e142104d9472bad66d46e079c3fe65152c5f18e8f9a8b33358c",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 1,
+          "pageEnd": 2,
+          "blockIds": [
+            "8bdd4991abd7fa5ff9012bcef8c4d8d59c19f95bb7f7a4b828e773aae747611b",
+            "a08281b112d522b0fc368078e0760bd2099eff2140015f42eae8e638749eec8a"
+          ],
+          "contentHash": "7a1fbd618b3d69995448acabe1383c0d1db5ac767e9578a83c76543748e9a8df"
+        }
+      ]
+    },
+    {
+      "query": "kidney medications",
+      "topMatches": [
+        {
+          "chunkId": "58c09061d8b81d44375a36d306f6fab96821f97cbcd5c9179d800aa6ff6f2ed4",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 1,
+          "pageEnd": 1,
+          "blockIds": [
+            "f90424ab6ea1876f9b8fa4d99ac851e3ebbcddc3fb82c17127878cb0f11636ba",
+            "812d165daf728011d89e6852dd302c53d0165b9addbcd9f242b8d1248a5538c7",
+            "23bdcbef45d5f13551684231f5a6b77a3086c08bfef30ac8f2f35643aa4cbc35"
+          ],
+          "contentHash": "015bdf2201038f60c1e527b68a31c3e2256f61ed8e5ddd460cad83df2050a692"
+        },
+        {
+          "chunkId": "a06d4735fa863e32fabb2c7a768d6a858781c69dca90edb74e9e2d6d8ed2bc37",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 9,
+          "pageEnd": 10,
+          "blockIds": [
+            "449b68fffb17aaac0a101049448c47591841ec7e726842432bc12eff54e03138"
+          ],
+          "contentHash": "c6dcf433307c91070d264147d662a77ee753bd57c88ab13137b156641b78ddbc"
+        },
+        {
+          "chunkId": "ec572a1def914730a8327c12d29f3d8fdf20677801725c2bae7f94e0dd33f094",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 18,
+          "pageEnd": 18,
+          "blockIds": [
+            "66a12cfd9ff40a9e4f7584785a7caa9265f9e457fabe37b35f89e8d109ce8099",
+            "1fb0e927f1e6d875347193ed443dd7f2f773518f538075b9de20a71cafade260",
+            "f2149a7152f08ab7ff5bf2619c31a2f2ceb80a1b558e08660cc786d6495d059d",
+            "34c65da68bf21c6a77742d57c10398bd8dc83ac607a36b6c4d92836ed96e7a7e",
+            "4ebcf30e2536a8430bad163a9b95af8d86def334f2377d0a27e6a40ebab927dc",
+            "3c121afb68b735aa2591a61ab07174aa1cb78f7a1417a22e4ef615d540abeac2",
+            "72c281667186ce8abee8800b1d85703a0b96cb2b7c99895bd2cd7d5b2ff472d1"
+          ],
+          "contentHash": "6f49fd29c1c81b805d53caded9edd6cb3e39dedaf9d945079c7b01f3392d1a5f"
+        },
+        {
+          "chunkId": "211c6c2bdac19cd7250092c398a2422f834c55b381f97882433f304d9027de19",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 11,
+          "pageEnd": 12,
+          "blockIds": [
+            "8418021d29f64aa9d87abe47625c6b15bbbf9b42351b578e62c0ed8dd6c8d95b",
+            "9602864a26d625fa95a2d7a91b2eed917ec6443fb0d10c5428d522a324c438bc"
+          ],
+          "contentHash": "1d02dbc068e4333e369ae9ea620b3ce7f545c779da9626f242a7dabaa7437c05"
+        },
+        {
+          "chunkId": "c7ec032f0fd9508c845b35a6d91108bc30d78d7f00ee7ef752c5ce476c49db81",
+          "documentVersionId": "intechopen-1175051",
+          "pageStart": 10,
+          "pageEnd": 10,
+          "blockIds": [
+            "669adc2a7df96bc363f97771bb52796fb02f72694a51319d864f1d45ea831844",
+            "b8054aef408ffae4341a38295bc86a9321bdfe616ce8a04bb624c0fff06eba7d",
+            "f670b17bfd889ea1e44ea9b5efd79696fdd919b2a4ec8dac146730bc896823aa"
+          ],
+          "contentHash": "700fa6aaa09999ea64efc2865d54013a96ce3e05a3918769facbc25cba623f20"
+        }
+      ]
+    }
+  ]
+}

@@ -207,4 +207,4 @@ See [minimal scope, local setup, acceptance and deferred features](phase-4.md).
 The original full Phase 4 scope is not complete. Ingestion and evaluation remain
 CLI workflows; the /knowledge UI manages metadata, publication, audits and inspection.
 
-[Phase 5 integration plan](phase-5-plan.md) is planning only, after reduced Phase 4 acceptance.
+[Phase 5 original integration plan](phase-5-plan.md) and [local engineering implementation](phase-5.md) follow reduced Phase 4 acceptance. The implementation is disabled by default and is not clinically validated.

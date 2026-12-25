@@ -7,6 +7,11 @@ import {
   total,
   type HealthRecord,
 } from '../packages/shared/src';
+import {
+  labResultCatalog,
+  labResultSuggestions,
+  labSpecimenOptions,
+} from '../packages/shared/src/lab-result-catalog';
 import { healthService } from '../apps/api/src/services/health';
 import type { Repository } from '../apps/api/src/repositories/health';
 import { tools } from '../apps/api/src/agent/tools';
@@ -62,6 +67,19 @@ describe('measurement validation and calculations', () => {
     const t = tools(healthService({} as Repository), {} as AgentContext);
     const input = t.getLabResultHistory.inputSchema as z.ZodType;
     expect(input.parse({ marker: 'Creatinine' })).not.toHaveProperty('unit');
+  });
+  it('loads all supplied lab rows and keeps reported units separate from source labels', () => {
+    expect(labResultCatalog).toHaveLength(380);
+    expect(new Set(labResultCatalog.map(({ category }) => category)).size).toBe(25);
+    expect(labSpecimenOptions).toContain('Venous Whole Blood');
+    expect(labResultSuggestions('Creatinine')).toEqual({
+      units: ['mg/dL', 'µmol/L'],
+      specimens: ['Serum', 'Plasma'],
+    });
+    expect(labResultSuggestions('Urine Protein Dipstick')).toEqual({
+      units: [],
+      specimens: ['Spot Urine'],
+    });
   });
   it('keeps unknown output distinct from zero', () => {
     expect(total([row({ volumeMl: null })], 'volumeMl')).toBeNull();

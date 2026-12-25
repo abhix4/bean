@@ -19,3 +19,7 @@ export async function authHeaders(): Promise<Record<string, string>> {
 export function conversationStorageKey() {
   return `bean-conversation:${auth?.currentUser?.uid ?? 'demo'}`;
 }
+
+export function geminiConsentStorageKey() {
+  return `bean-gemini-consent:${auth?.currentUser?.uid ?? 'demo'}`;
+}

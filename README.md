@@ -17,6 +17,31 @@ pnpm dev
 
 Open http://localhost:5173. Vite forwards `/api` to Wrangler on port 8787. Without a Gemini key, tracking works and chat reports its configuration requirement. No simulated model answers are generated. The demo badge denotes synthetic development use; do not enter real patient data into the demo.
 
+For the Phase 5 medical assistant, start the frontend and knowledge-enabled API together:
+
+```bash
+pnpm dev:medical
+```
+
+Open http://127.0.0.1:5173. Stop an existing `pnpm dev` process first because both
+commands use API port 8787. This command reads `apps/api/.dev.vars`, applies pending
+local patient and knowledge migrations, and starts the frontend, API and existing
+Python parser/embedding service. It requires the existing parser `.venv` and cached
+models; nothing is downloaded automatically. If absent, a parser credential is
+created in `.dev.vars` and shared with the parser without printing its value.
+The parser binds only to loopback and runs extraction in offline mode.
+
+The command reuses `/tmp/bean-knowledge-local-state`, separate from ordinary
+`pnpm dev` storage, so patient records may differ. It does not copy records, deploy,
+synchronize or publish documents. Configure administrator and pilot UID allowlists
+as described in [Phase 5 setup](docs/knowledge/phase-5.md).
+
+In `/knowledge`: register a PDF under **Documents**, select it, click **Process
+locally**, review the **Chunks** against the original, then add review notes and
+explicitly publish. Use **Retrieval → Run retrieval** to test published passages.
+This UI processing path supports 10 MiB, 30 pages and 200 chunks; larger documents
+continue to use the durable CLI. Processing never publishes automatically.
+
 ## Architecture and request lifecycle
 
 - `packages/shared/src`: strict request schemas, marker names, account-local calendar dates and deterministic totals.
@@ -24,8 +49,9 @@ Open http://localhost:5173. Vite forwards `/api` to Wrangler on port 8787. Witho
 - `apps/api/src/repositories/health.ts`: D1 access with the server-derived user ID closed over by every query. A caller cannot supply ownership fields.
 - `apps/api/src/services/health.ts`: validates writes and calculates factual summaries. REST and AI tools reuse this boundary.
 - `apps/api/src/agent`: model factory, safety prompt and typed tools. Switching providers only requires replacing the factory with an SDK-compatible language model.
-- `apps/api/src/index.ts`: authentication, body limits, basic per-isolate throttling, routes and chat streaming.
-- `apps/web/src`: fixed-width mobile app, manual entry sheets, records and unit-separated charts, profile and consent-gated companion.
+- `apps/api/src/index.ts`: registers the API middleware, routes, and document queue handler. Authentication, request limits, and throttling live under `apps/api/src/middleware`.
+- `apps/web/src/main.tsx` mounts the app, and `App.tsx` handles navigation and shared screen state. UI and request code live under `apps/web/src/features` by feature.
+- `apps/api/src/services/knowledge` owns shared reference registration, ingestion, and retrieval. `scripts/knowledge` handles local ingestion, with file I/O and Python subprocess control in separate modules.
 
 A fluid entry travels from the form through a strict Zod schema, service, owner-scoped repository and Drizzle into D1. UTC ISO timestamps are persisted. Daily aggregation uses the user's IANA time zone, not the Worker's clock zone. Unknown urine volumes stay null. No universal fluid target or computed health score is introduced.
 
@@ -61,11 +87,11 @@ The unit suite checks validation, ownership-field rejection, time-zone boundarie
 2. Set `DEMO_MODE` to `false`. Configure `AUTH_ISSUER`, `AUTH_AUDIENCE`, and `AUTH_JWKS_URL` for a trusted OIDC issuer. The API verifies JWT signature, issuer, audience and subject. Demo access is restricted to localhost even when the flag is true. Firebase Google sign-in is implemented; use FIREBASE_PROJECT_ID and the Firebase setup below instead of these generic OIDC options when using Firebase.
 3. Set the Gemini key with `pnpm --filter @kidney/api exec wrangler secret put GOOGLE_GENERATIVE_AI_API_KEY`. Never ship it to the browser.
 4. Apply migrations with `pnpm --filter @kidney/api exec wrangler d1 migrations apply kidney-health --remote`, then deploy with `pnpm --filter @kidney/api deploy`.
-5. Host `apps/web/dist` behind the same origin, routing `/api/*` to the Worker. Local Vite proxying does not configure production routing. No extra hosting service is provisioned by this repository.
+5. Host `apps/web/dist` behind the same origin, routing `/api/*` to the Worker. Serve `index.html` for app routes such as `/records`, `/ask-bean`, and `/profile` so direct links and reloads work. Local Vite proxying does not configure production routing. No extra hosting service is provisioned by this repository.
 
 Known prototype limits: rate limiting is per Worker isolate and must be replaced with a platform-level rule before public use. Record APIs support bounded pagination and server-side date-range filtering. Chat streams structured tool results into native health cards and charts. There is no dedicated ambiguous-write approval protocol beyond conversational clarification. Conversation history can be selected in the companion and survives refresh. Model history stores SDK UI message parts with intermediate tool inputs/results and explicit completion status. Phase 3 includes both deterministic mock-model tests and a separately executed live Gemini evaluation using synthetic data. End-to-end multi-user OIDC testing and independent privacy/security review remain necessary before handling real health information.
 
-No medical or regulatory compliance is claimed. This prototype tracks records; it does not diagnose disease or replace clinical care. No RAG, medical literature citations or medication advice is included. V1.1 adds private R2 document storage, and document extraction runs through durable Cloudflare Queue jobs.
+No medical or regulatory compliance is claimed. This prototype tracks records; it does not diagnose disease or replace clinical care. The optional local Phase 5 pilot adds reference retrieval and source citations behind explicit feature and UID gates; it does not provide medication advice or establish clinical readiness. V1.1 adds private R2 document storage, and document extraction runs through durable Cloudflare Queue jobs.
 
 Implementation references: [Hono D1/Drizzle guide](https://hono.dev/examples/drizzle), [AI SDK tool calling](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling). The lockfile pins the installed compatible AI SDK 5 / Google provider 2 APIs; newer major versions may change stream and tool interfaces.
 

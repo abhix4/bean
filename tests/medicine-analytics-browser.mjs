@@ -76,7 +76,7 @@ try {
   });
   await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
-  await nav.getByRole('button', { name: 'Medicines', exact: true }).click();
+  await nav.getByRole('link', { name: 'Medicines', exact: true }).click();
   await page.getByRole('tab', { name: 'Analytics', exact: true }).click();
   const percent = page.getByTestId('medicine-dose-percent');
   await page.getByText('taken (100 of 102 recorded doses)', { exact: true }).waitFor();

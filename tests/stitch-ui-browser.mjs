@@ -163,7 +163,7 @@ try {
     await page.setViewportSize({ width: 390, height: 884 });
   }
   await page.getByRole('button', { name: 'Back to Home', exact: true }).click();
-  await navigation.getByRole('button', { name: 'Medicines', exact: true }).click();
+  await navigation.getByRole('link', { name: 'Medicines', exact: true }).click();
   await page.getByRole('tab', { name: 'Analytics', exact: true }).click();
   await page.getByRole('heading', { name: 'Last 30 days', exact: true }).waitFor();
   assert.equal(await page.getByTestId('medicine-dose-percent').innerText(), '100%');
@@ -196,7 +196,7 @@ try {
     .getByRole('heading', { name: 'Synthetic ExampleMed 5 mg', exact: true })
     .waitFor();
   await page.screenshot({ path: directory + '/medicine-history.png', fullPage: true });
-  await navigation.getByRole('button', { name: 'Records', exact: true }).click();
+  await navigation.getByRole('link', { name: 'Records', exact: true }).click();
   await page.getByRole('tab', { name: 'History', exact: true }).click();
   await page.getByRole('button', { name: 'Edit entry' }).first().waitFor();
   await page.screenshot({ path: directory + '/record-history.png', fullPage: true });
@@ -211,7 +211,7 @@ try {
     .getByRole('button', { name: 'Prescriptions' })
     .click();
   await page.screenshot({ path: directory + '/documents.png', fullPage: true });
-  await navigation.getByRole('button', { name: 'Home', exact: true }).click();
+  await navigation.getByRole('link', { name: 'Home', exact: true }).click();
   await page.getByRole('button', { name: 'Log water', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: '350 ml', exact: true }).click();

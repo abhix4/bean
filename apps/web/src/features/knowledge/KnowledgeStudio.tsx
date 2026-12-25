@@ -1,8 +1,13 @@
+import { SearchSelect } from '../../ui/SearchPicker';
+import { LocalDocumentProcessor } from './LocalDocumentProcessor';
 import { useEffect, useState } from 'react';
 import { request, post } from '../medical/client';
 import { MetadataFields, DocumentEditor, Records, Debug, type Row } from './StudioPanels';
 import { ChunkInspector } from './ChunkInspector';
-import type { Registration } from '../../../../../packages/knowledge/src/types';
+import {
+  registrationSchema,
+  type Registration,
+} from '../../../../../packages/knowledge/src/types';
 import './studio.css';
 
 const base = 'admin/knowledge/';
@@ -51,6 +56,8 @@ export function KnowledgeStudio() {
   const [rerank, setRerank] = useState(false);
   const [expand, setExpand] = useState(true);
   const [topic, setTopic] = useState('');
+  const metadataCheck = registrationSchema.safeParse(JSON.parse(metadata));
+  const metadataIssues = metadataCheck.success ? [] : metadataCheck.error.issues;
   async function run(action: () => Promise<void>) {
     setBusy(true);
     setError('');
@@ -217,9 +224,12 @@ export function KnowledgeStudio() {
                 const form = new FormData();
                 form.set('file', file);
                 form.set('metadata', metadata);
-                setResult(
-                  await request(base + 'documents', { method: 'POST', body: form }),
+                const registered = await request<{ version: { id: string } }>(
+                  base + 'documents',
+                  { method: 'POST', body: form },
                 );
+                setResult(registered);
+                setSelected(registered.version.id);
                 await reload();
               });
             }}
@@ -244,7 +254,30 @@ export function KnowledgeStudio() {
               />{' '}
               I have authorization to import this source and it contains no patient data.
             </label>
-            <button disabled={busy || !rights}>Register draft</button>
+            {metadataIssues.length > 0 && (
+              <p role="status">
+                Complete the required fields:{' '}
+                {[
+                  ...new Set(
+                    metadataIssues.map(
+                      (issue) =>
+                        ({
+                          sourceUrl: 'Source URL (complete HTTPS link)',
+                          licenseUrl: 'License URL (complete HTTPS link)',
+                          title: 'Title',
+                          publisher: 'Publisher',
+                          version: 'Version',
+                          license: 'License',
+                        })[String(issue.path[0])] ?? String(issue.path[0]),
+                    ),
+                  ),
+                ].join(', ')}
+                .
+              </p>
+            )}
+            <button disabled={busy || !rights || !file || !metadataCheck.success}>
+              Register draft
+            </button>
           </form>
           {!documents.length && <p>No documents on this page.</p>}
           {documents.map((d) => (
@@ -277,6 +310,16 @@ export function KnowledgeStudio() {
             Next documents
           </button>
           {selected && (
+            <LocalDocumentProcessor
+              key={'process-' + selected}
+              id={selected}
+              state={String(
+                documents.find((d) => d.id === selected)?.state ?? 'uploaded',
+              )}
+              onComplete={reload}
+            />
+          )}
+          {selected && (
             <DocumentEditor
               key={selected}
               id={selected}
@@ -303,7 +346,12 @@ export function KnowledgeStudio() {
                 I reviewed the original source and extraction.
               </label>
               <button
-                disabled={busy || !reviewed || notes.trim().length < 10}
+                disabled={
+                  busy ||
+                  !reviewed ||
+                  notes.trim().length < 10 ||
+                  documents.find((d) => d.id === selected)?.state !== 'review_required'
+                }
                 onClick={() => void action('publish')}
               >
                 Publish reviewed version
@@ -334,7 +382,8 @@ export function KnowledgeStudio() {
               --state /absolute/state --job JOB_ID
             </pre>
             <p>
-              Run commands in a local terminal. Recipe configuration uses the existing CLI
+              For small PDFs, use Process locally under Documents. For larger documents,
+              run commands in a local terminal. Recipe configuration uses the existing CLI
               --config option. Registration alone does not start extraction or
               synchronization.
             </p>
@@ -394,18 +443,15 @@ export function KnowledgeStudio() {
                 onChange={(e) => setQuery(e.target.value)}
               />
             </label>
-            <label>
+            <div>
               Mode
-              <select
-                aria-label="Mode"
+              <SearchSelect
+                label="Mode"
                 value={mode}
-                onChange={(e) => setMode(e.target.value)}
-              >
-                {['vector', 'keyword', 'hybrid', 'compare'].map((m) => (
-                  <option key={m}>{m}</option>
-                ))}
-              </select>
-            </label>
+                onChange={setMode}
+                options={['vector', 'keyword', 'hybrid', 'compare']}
+              />
+            </div>
             <label>
               Top K
               <input

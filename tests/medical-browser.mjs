@@ -1,3 +1,4 @@
+import { choosePicker } from './search-picker-browser.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
 const origin = process.env.BEAN_WEB_URL || 'http://localhost:5177';
@@ -13,7 +14,7 @@ page.setDefaultTimeout(15000);
 const errors = [];
 page.on('pageerror', (error) => errors.push(error.message));
 async function records(view) {
-  await page.locator('nav').getByRole('button', { name: 'Records', exact: true }).click();
+  await page.locator('nav').getByRole('link', { name: 'Records', exact: true }).click();
   if (['Prescriptions', 'Tests & visits', 'Timeline', 'Reports'].includes(view))
     await page.getByText('More records', { exact: true }).click();
   await page.getByRole('button', { name: view, exact: true }).click();
@@ -71,10 +72,7 @@ try {
     path: '/tmp/bean-v12-prescription-review.png',
     fullPage: true,
   });
-  await page
-    .locator('nav')
-    .getByRole('button', { name: 'Medicines', exact: true })
-    .click();
+  await page.locator('nav').getByRole('link', { name: 'Medicines', exact: true }).click();
   const medication = page.getByTestId('medication-card');
   await medication.getByRole('heading', { name: 'ExampleMed A', exact: true }).waitFor();
   assert.equal(await medication.count(), 1);
@@ -122,16 +120,25 @@ try {
       { exact: true },
     )
     .waitFor();
-  await page.getByLabel('Medication view', { exact: true }).selectOption('');
+  await choosePicker(
+    page.getByRole('button', { name: 'Medication view', exact: true }),
+    '',
+  );
   await page.getByTestId('medication-card').getByText('ended', { exact: true }).waitFor();
   await records('Tests & visits');
   await page.getByRole('heading', { name: 'Creatinine', exact: true }).waitFor();
-  await page.getByLabel('View', { exact: true }).selectOption('appointments');
+  await choosePicker(
+    page.getByRole('button', { name: 'View', exact: true }),
+    'appointments',
+  );
   await page
     .getByRole('heading', { name: 'Follow-up with Dr Synthetic', exact: true })
     .waitFor();
   await page.getByText('Update this record', { exact: true }).click();
-  await page.getByLabel('State', { exact: true }).selectOption('completed');
+  await choosePicker(
+    page.getByRole('button', { name: 'State', exact: true }),
+    'completed',
+  );
   await page.getByRole('button', { name: 'Save tracking state', exact: true }).click();
   await page
     .locator('.bean-medical-badge')
@@ -139,7 +146,10 @@ try {
     .waitFor();
   await records('Timeline');
   await page.getByText('Filter history', { exact: true }).click();
-  await page.getByLabel('Event type', { exact: true }).selectOption('prescription');
+  await choosePicker(
+    page.getByRole('button', { name: 'Event type', exact: true }),
+    'prescription',
+  );
   await page.getByRole('heading', { name: 'Prescription', exact: true }).waitFor();
   await page.getByText('Event: 2026-12-18', { exact: true }).waitFor();
   await page.setViewportSize({ width: 320, height: 740 });
@@ -158,10 +168,7 @@ try {
     );
   }
   await page.setViewportSize({ width: 430, height: 932 });
-  await page
-    .locator('nav')
-    .getByRole('button', { name: 'Medicines', exact: true })
-    .click();
+  await page.locator('nav').getByRole('link', { name: 'Medicines', exact: true }).click();
   await page.screenshot({ path: '/tmp/bean-v12-medications.png', fullPage: true });
   await page.reload();
   await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();

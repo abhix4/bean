@@ -1,3 +1,4 @@
+import { SearchSelect } from '../../ui/SearchPicker';
 import { PdfPage } from './PdfPage';
 import { DocumentPreview } from '../review/DocumentPreview';
 import { useEffect, useState } from 'react';
@@ -151,14 +152,15 @@ export function ChunkInspector({ versionId }: { versionId: string }) {
           Filter loaded chunks
           <input value={filter} onChange={(e) => setFilter(e.target.value)} />
         </label>
-        <label>
+        <div>
           Chunk kind
-          <select value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="all">All</option>
-            <option>parent</option>
-            <option>child</option>
-          </select>
-        </label>
+          <SearchSelect
+            label="Chunk kind"
+            value={kind}
+            onChange={setKind}
+            options={[{ value: 'all', label: 'All' }, 'parent', 'child']}
+          />
+        </div>
       </div>
       <div className="studio-inspector">
         <aside>

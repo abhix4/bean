@@ -1,12 +1,7 @@
-import {
-  defaultRecipe,
-  experimentChunks,
-  type Recipe,
-} from '../../packages/knowledge/src/recipes.ts';
+import { defaultRecipe, experimentChunks } from '../../packages/knowledge/src/recipes.ts';
 import { DatabaseSync } from 'node:sqlite';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
-  createReadStream,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -17,12 +12,8 @@ import {
   unlinkSync,
   readdirSync,
   rmSync,
-  openSync,
-  closeSync,
-  fsyncSync,
 } from 'node:fs';
-import { resolve, join, dirname } from 'node:path';
-import { spawn } from 'node:child_process';
+import { resolve, join } from 'node:path';
 import {
   blockSchema,
   registrationSchema,
@@ -47,55 +38,14 @@ import {
   validateVectors,
 } from '../../packages/knowledge/src/embeddings.ts';
 
-export interface LocalConfig {
-  selectedRecipe?: Recipe;
-  chunking?: 'hierarchical-v3' | 'structure-bge-v1';
-  batchPages: number;
-  maxPages: number;
-  maxBytes: number;
-  maxArtifactBytes: number;
-  timeoutMs: number;
-  maxRssMiB: number;
-  offline: boolean;
-  python: string;
-}
-export const localDefaults: LocalConfig = {
-  chunking: 'hierarchical-v3',
-  batchPages: 2,
-  maxPages: 100,
-  maxBytes: 512 * 1024 * 1024,
-  maxArtifactBytes: 8 * 1024 * 1024,
-  timeoutMs: 300000,
-  maxRssMiB: 3072,
-  offline: true,
-  python: resolve('services/document-parser/.venv/bin/python'),
-};
-export const hash = (value: string | Uint8Array) =>
-  createHash('sha256').update(value).digest('hex');
-export async function hashFile(file: string) {
-  const h = createHash('sha256');
-  for await (const part of createReadStream(file)) h.update(part);
-  return h.digest('hex');
-}
-export function atomicJson(file: string, value: unknown) {
-  const temp = file + '.' + randomUUID() + '.tmp';
-  writeFileSync(temp, JSON.stringify(value), { mode: 0o600 });
-  const fd = openSync(temp, 'r');
-  try {
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-  renameSync(temp, file);
-  if (process.platform !== 'win32') {
-    const dir = openSync(dirname(file), 'r');
-    try {
-      fsyncSync(dir);
-    } finally {
-      closeSync(dir);
-    }
-  }
-}
+import { localDefaults, type LocalConfig } from './local-config.ts';
+import { hash, hashFile, atomicJson } from './local-files.ts';
+import { pythonRunner, type Runner } from './python-runner.ts';
+
+export { localDefaults, type LocalConfig } from './local-config.ts';
+export { hash, hashFile, atomicJson } from './local-files.ts';
+export { pythonRunner, type Runner } from './python-runner.ts';
+
 export interface LocalJob {
   id: string;
   version_id: string;
@@ -123,68 +73,6 @@ export interface Batch {
   error: string | null;
   attempts: number;
 }
-export type Runner = (
-  args: string[],
-  config: LocalConfig,
-  cancelled: () => boolean,
-) => Promise<void>;
-
-export async function pythonRunner(
-  args: string[],
-  config: LocalConfig,
-  cancelled: () => boolean,
-) {
-  await new Promise<void>((resolvePromise, reject) => {
-    const child = spawn(config.python, args, {
-      cwd: resolve('services/document-parser'),
-      stdio: ['ignore', 'ignore', 'pipe'],
-      env: {
-        ...process.env,
-        OMP_NUM_THREADS: '2',
-        TOKENIZERS_PARALLELISM: 'false',
-        ...(config.offline ? { HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1' } : {}),
-      },
-    });
-    // Suppress library output: it may contain source text or local paths. Store safe codes only.
-    child.stderr?.resume();
-    let reason = '';
-    const stop = (code: string) => {
-      if (!reason) {
-        reason = code;
-        child.kill('SIGTERM');
-        setTimeout(() => child.kill('SIGKILL'), 1500).unref();
-      }
-    };
-    const timeout = setTimeout(() => stop('EXTRACTION_TIMEOUT'), config.timeoutMs);
-    const poll = setInterval(() => {
-      if (cancelled()) stop('CANCELLED');
-      if (process.platform === 'linux' && child.pid) {
-        try {
-          const rss = Number(
-            readFileSync(`/proc/${child.pid}/status`, 'utf8').match(
-              /VmRSS:\s+(\d+)/,
-            )?.[1] || 0,
-          );
-          if (rss > config.maxRssMiB * 1024) stop('MEMORY_BUDGET');
-        } catch {
-          /* process exited */
-        }
-      }
-    }, 200);
-    child.on('error', () => {
-      clearTimeout(timeout);
-      clearInterval(poll);
-      reject(new Error('PYTHON_UNAVAILABLE'));
-    });
-    child.on('exit', (code) => {
-      clearTimeout(timeout);
-      clearInterval(poll);
-      if (!code && !reason) resolvePromise();
-      else reject(new Error(reason || 'PARSER_FAILED_CHECK_MODELS_AND_PDF'));
-    });
-  });
-}
-
 export class LocalKnowledge {
   db: DatabaseSync;
   root: string;

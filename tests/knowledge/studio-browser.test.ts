@@ -1,3 +1,4 @@
+import { choosePicker } from '../search-picker-browser.mjs';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 /** Opt-in Playwright against real disposable D1/R2 APIs and a synthetic local parser. */
@@ -85,7 +86,10 @@ it.runIf(process.env.BEAN_STUDIO_BROWSER === '1')(
       await page.getByRole('button', { name: 'Documents', exact: true }).click();
       await page.getByLabel('Title', { exact: true }).fill(metadata.title);
       await page.getByLabel('Publisher', { exact: true }).fill(metadata.publisher);
-      await page.getByLabel('Source type').selectOption(metadata.sourceType);
+      await choosePicker(
+        page.getByRole('button', { name: 'Source type', exact: true }),
+        metadata.sourceType,
+      );
       await page.getByLabel('Source URL', { exact: true }).fill(metadata.sourceUrl);
       await page.getByLabel('Version', { exact: true }).fill(metadata.version);
       await page.getByLabel('License', { exact: true }).fill(metadata.license);
@@ -116,8 +120,17 @@ it.runIf(process.env.BEAN_STUDIO_BROWSER === '1')(
           .getByRole('button', { name: 'Start local ingestion', exact: true })
           .count(),
       ).toBe(0);
-      // Seed extracted chunks through the same existing pipeline, then publish via UI.
-      const id = await f.seed();
+      await page.getByRole('button', { name: 'Documents', exact: true }).click();
+      const finish = page.waitForResponse(
+        (r) => r.url().endsWith('/process/finish') && r.request().method() === 'POST',
+      );
+      await page.getByRole('button', { name: 'Process locally', exact: true }).click();
+      expect((await finish).status()).toBe(200);
+      await page.getByText('Ready for review.', { exact: false }).waitFor();
+      const row = (await f.db
+        .prepare('SELECT id FROM knowledge_document_versions LIMIT 1')
+        .first<{ id: string }>())!;
+      const id = row.id;
       await page.getByRole('button', { name: 'Refresh', exact: true }).click();
       await page.getByRole('button', { name: 'Chunks', exact: true }).click();
       await page
@@ -152,7 +165,10 @@ it.runIf(process.env.BEAN_STUDIO_BROWSER === '1')(
             ? 'What is chronic kidney disease?'
             : 'What filters blood?',
         );
-      await page.getByLabel('Mode', { exact: true }).selectOption('compare');
+      await choosePicker(
+        page.getByRole('button', { name: 'Mode', exact: true }),
+        'compare',
+      );
       await page.getByRole('button', { name: 'Run retrieval', exact: true }).click();
       await page.getByRole('link', { name: 'Source citation' }).first().waitFor();
       if (medicalProofDirectory) {

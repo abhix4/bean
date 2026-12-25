@@ -17,6 +17,7 @@ import {
 } from '../../../../../packages/knowledge/src/types';
 import type { VectorStore } from './adapters';
 type Row = {
+  block_ids: string;
   content_hash: string;
   id: string;
   document_version_id: string;
@@ -35,6 +36,8 @@ const projection =
 function citation(row: Row): CitationSource {
   const m = registrationSchema.parse(JSON.parse(row.metadata_json));
   return {
+    blockIds: JSON.parse(row.block_ids),
+    contentHash: row.content_hash,
     chunkId: row.id,
     documentId: row.document_id,
     documentVersionId: row.document_version_id,

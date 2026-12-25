@@ -1,3 +1,4 @@
+import { SearchSelect } from '../../ui/SearchPicker';
 import { useState } from 'react';
 import { dailyChart, chartDayLabel } from '../records/daily-chart';
 import { MedicationEntryCard } from './MedicationEntryCard';
@@ -82,20 +83,18 @@ function Chart({
     >
       <small>Latest recorded reading each day · {timezone}</small>
       {lab && specimens.length > 1 && (
-        <label>
+        <div>
           Chart specimen
-          <select
-            aria-label="Chart specimen"
+          <SearchSelect
+            label="Chart specimen"
             value={specimen}
-            onChange={(e) => setSelectedSpecimen(e.target.value)}
-          >
-            {specimens.map((item) => (
-              <option key={item} value={item}>
-                {item || 'Not recorded'}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={setSelectedSpecimen}
+            options={specimens.map((item) => ({
+              value: item,
+              label: item || 'Not recorded',
+            }))}
+          />
+        </div>
       )}
       <ResponsiveContainer width="100%" height={145}>
         <LineChart data={data}>
@@ -144,6 +143,66 @@ export function ToolResult({
       </div>
     );
   const result = parsed.data;
+  if (result.kind === 'medical-evidence')
+    return (
+      <section className="kidney-chat-source-list" aria-label="Medical sources">
+        <p>
+          Retrieved passages. Medical claim support has not been independently verified.
+        </p>
+        {result.passages.map((passage) => {
+          const source = passage.contextSource ?? passage.source;
+          const pages =
+            source.pageStart === source.pageEnd
+              ? `Page ${source.pageStart}`
+              : `Pages ${source.pageStart}–${source.pageEnd}`;
+          return (
+            <details key={passage.citationId}>
+              <summary>
+                {source.title} <small>{pages}</small>
+              </summary>
+              <p>
+                {source.publisher} · Version {source.version}
+              </p>
+              <blockquote>{passage.content}</blockquote>
+              <a href={source.sourceUrl} target="_blank" rel="noopener noreferrer">
+                Open original
+              </a>
+              {passage.independentSources?.map((alternate) => (
+                <p key={alternate.chunkId}>
+                  <a href={alternate.sourceUrl} target="_blank" rel="noopener noreferrer">
+                    {alternate.title}
+                  </a>
+                  {' · '}
+                  {alternate.publisher} · Pages {alternate.pageStart}–{alternate.pageEnd}
+                </p>
+              ))}
+            </details>
+          );
+        })}
+      </section>
+    );
+  if (result.kind === 'biomarker-trend')
+    return (
+      <section className="tool-result" aria-label="Recorded biomarker change">
+        <p>
+          {result.marker} · {result.unit}:{' '}
+          {result.difference == null
+            ? 'Insufficient comparable measurements'
+            : `Recorded change ${result.difference} over ${result.elapsedDays} days`}
+        </p>
+        {result.records.map((r) => (
+          <p key={r.id}>
+            {r.measuredAt} · {r.value} {r.unit} · record {r.id}
+            {r.reportId
+              ? ` · report ${r.reportId}, page ${r.reportPage ?? 'unknown'}`
+              : ''}
+          </p>
+        ))}
+        {result.missingInformation.map((reason) => (
+          <p key={reason}>{reason}</p>
+        ))}
+      </section>
+    );
   if (result.kind === 'medication-draft') return <MedicationEntryCard draft={result} />;
   if (result.kind === 'medical')
     return (

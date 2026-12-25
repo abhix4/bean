@@ -1,3 +1,4 @@
+import { choosePicker } from './search-picker-browser.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
@@ -18,10 +19,7 @@ try {
   await page.goto(origin);
   await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
   const records = async () => {
-    await page
-      .locator('nav')
-      .getByRole('button', { name: 'Records', exact: true })
-      .click();
+    await page.locator('nav').getByRole('link', { name: 'Records', exact: true }).click();
     await page.getByText('More records', { exact: true }).click();
     await page.getByRole('button', { name: 'Reports', exact: true }).click();
   };
@@ -53,7 +51,7 @@ try {
   const otherId = (await otherLab.json()).data.id;
   await page.reload();
   await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
-  await page.locator('nav').getByRole('button', { name: 'Records', exact: true }).click();
+  await page.locator('nav').getByRole('link', { name: 'Records', exact: true }).click();
   await page.getByLabel('Filter by date').fill('2026-01-01');
   await page.getByRole('button', { name: 'Measurements', exact: true }).click();
   await page.getByRole('button', { name: 'Lab results', exact: true }).click();
@@ -244,7 +242,10 @@ try {
   await upload('photo.jpg');
   await extract();
   await save();
-  await page.getByLabel('When deleting this report').selectOption('delete');
+  await choosePicker(
+    page.getByRole('button', { name: 'When deleting this report' }),
+    'delete',
+  );
   await page.getByRole('button', { name: 'Delete report', exact: true }).click();
   await page
     .getByRole('alertdialog')
@@ -258,7 +259,7 @@ try {
     .getByText('A clearer place for your lab reports.', { exact: true })
     .waitFor();
   await upload('scanned.pdf');
-  await page.locator('nav').getByRole('button', { name: 'Profile', exact: true }).click();
+  await page.locator('nav').getByRole('link', { name: 'Profile', exact: true }).click();
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Delete all my data' }).click();
   await page.getByRole('button', { name: 'Explore the synthetic demo' }).waitFor();

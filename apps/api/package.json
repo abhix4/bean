@@ -4,9 +4,11 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --port 8787",
+    "dev:medical": "pnpm db:setup:medical && wrangler dev --config wrangler.knowledge-local.jsonc --ip 127.0.0.1 --port 8787 --persist-to /tmp/bean-knowledge-local-state",
     "db:migrate": "wrangler d1 migrations apply kidney-health --local",
     "db:seed": "wrangler d1 execute kidney-health --local --file seed.sql",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "db:setup:medical": "wrangler d1 migrations apply kidney-health --local --config wrangler.knowledge-local.jsonc --persist-to /tmp/bean-knowledge-local-state && wrangler d1 migrations apply bean-knowledge --local --config wrangler.knowledge-local.jsonc --persist-to /tmp/bean-knowledge-local-state"
   },
   "dependencies": {
     "@ai-sdk/google": "^2.0.116",

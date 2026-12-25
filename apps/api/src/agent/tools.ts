@@ -1,5 +1,8 @@
+import { collectEvidence, createEvidenceContext } from './evidence-context';
+import { knowledgeTools } from './knowledge-tools';
+import { biomarkerTrend } from './biomarker-trend';
 import { medicalTools } from './medical-tools';
-import { tool } from 'ai';
+import { tool, type ToolSet } from 'ai';
 import { z } from 'zod';
 import {
   schemas,
@@ -56,7 +59,8 @@ function explicitLogIntensity(source: string) {
   );
   return match ? Number(match[1] ?? match[2]) : null;
 }
-export function tools(s: ReturnType<typeof healthService>, ctx: AgentContext) {
+export function tools(s: ReturnType<typeof healthService>, ctx: AgentContext): ToolSet {
+  if (ctx.medicalPilot) ctx.evidence = createEvidenceContext();
   let calls = 0;
   const callLimit = Math.max(20, (ctx.fluidIntent?.entries.length ?? 0) + 8);
   const run = async (
@@ -70,7 +74,24 @@ export function tools(s: ReturnType<typeof healthService>, ctx: AgentContext) {
           message: 'This turn reached its tool limit. Start a new question.',
         };
       await ctx.assertActive();
-      return toolResultSchema.parse(await action());
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let raw: AgentToolResult;
+      try {
+        raw = ctx.medicalPilot
+          ? await Promise.race([
+              action(),
+              new Promise<never>((_, reject) => {
+                timer = setTimeout(() => reject(new Error('TOOL_TIMEOUT')), 10000);
+              }),
+            ])
+          : await action();
+      } finally {
+        clearTimeout(timer);
+      }
+      const result = toolResultSchema.parse(raw);
+      await ctx.assertActive();
+      if (ctx.evidence) collectEvidence(ctx.evidence, result);
+      return result;
     } catch (error) {
       return toolError(error);
     }
@@ -209,8 +230,9 @@ export function tools(s: ReturnType<typeof healthService>, ctx: AgentContext) {
         timezone: ctx.timezone,
       };
     });
-  return {
+  const existing = {
     ...medicalTools(ctx, run),
+    ...knowledgeTools(ctx, run),
     logFluidIntake: tool({
       description:
         'Record an explicitly stated fluid type and amount. Use the sourceIndex provided by trusted context; never guess values. Repeated calls for the same source are idempotent.',
@@ -394,6 +416,48 @@ export function tools(s: ReturnType<typeof healthService>, ctx: AgentContext) {
         'Retrieve a factual summary of seven local calendar dates ending on date. Includes per-day totals calculated by the backend.',
       inputSchema: dateInput,
       execute: ({ date }) => summary(true, date),
+    }),
+  };
+  if (!ctx.medicalPilot) return existing;
+  return {
+    ...existing,
+    getPatientProfile: existing.getHealthProfile,
+    getBiomarkerHistory: existing.getLabResultHistory,
+    getMedications: existing.getCurrentMedications,
+    getSymptomHistory: existing.getHealthLogHistory,
+    getDailyMetrics: existing.getDailyHealthSummary,
+    getMedicalReports: tool({
+      description:
+        'Read a bounded page of user-reviewed report-imported laboratory measurements and their report IDs/pages. Excludes originals and unconfirmed extraction.',
+      inputSchema: historyInput
+        .extend({ marker: schemas.labs.shape.marker.optional() })
+        .strict(),
+      execute: (input) =>
+        run(async () => {
+          const page = await s.labs.page(input);
+          return {
+            kind: 'history',
+            category: 'labs',
+            records: page.data.filter((r) => r.sourceType?.startsWith('report')),
+            page: page.meta.page,
+            hasMore: page.meta.hasMore,
+          };
+        }),
+    }),
+    analyzeBiomarkerTrend: tool({
+      description:
+        'Calculate first-to-last change on a bounded chronological page of recorded results, never a diagnosis. Requires matching original unit and specimen. Discloses incomplete history.',
+      inputSchema: historyInput
+        .extend({
+          marker: schemas.labs.shape.marker,
+          unit: z.string().trim().min(1).max(40),
+        })
+        .strict(),
+      execute: (input) =>
+        run(async () => {
+          const page = await s.labs.page({ ...input, order: 'asc' });
+          return biomarkerTrend(input.marker, input.unit, page.data, page.meta.hasMore);
+        }),
     }),
   };
 }

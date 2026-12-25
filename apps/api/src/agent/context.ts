@@ -12,6 +12,15 @@ export type AgentContext = {
   yesterday: string;
   sources: string[];
   fluidIntent?: FluidIntent;
+  evidence?: ReturnType<typeof import('./evidence-context').createEvidenceContext>;
+  medicalPilot?: boolean;
+  knowledge?: import('./knowledge-tools').AgentKnowledge;
+  knowledgeEvidence?: import('../../../../packages/shared/src/agent').AgentToolResult & {
+    kind: 'medical-evidence';
+  };
+  knowledgeUsed?: boolean;
+  knowledgeRequired?: boolean;
+  educationTopic?: import('./education-intent').EducationTopic;
   db: D1Database;
   assertActive: () => Promise<void>;
 };

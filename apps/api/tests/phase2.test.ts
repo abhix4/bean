@@ -108,6 +108,25 @@ describe('Phase 2 with real local D1', () => {
     ).rejects.toMatchObject({ status: 409 });
     expect((await a.fluids.page({})).meta.total).toBe(1);
   });
+  it('persists manual lab specimens and supports editing and clearing them', async () => {
+    const input = { ...payloads.labs, specimenType: ' Serum ' };
+    const saved = await a.labs.create(input, 'lab-with-specimen');
+    expect(saved.specimenType).toBe('Serum');
+    expect((await a.labs.page({})).data[0].specimenType).toBe('Serum');
+    expect((await a.labs.create(input, 'lab-with-specimen')).id).toBe(saved.id);
+    await expect(
+      a.labs.create({ ...input, specimenType: 'Plasma' }, 'lab-with-specimen'),
+    ).rejects.toMatchObject({ status: 409 });
+    expect((await a.labs.update(saved.id, { notes: 'Verified' })).specimenType).toBe(
+      'Serum',
+    );
+    expect((await a.labs.update(saved.id, { specimenType: 'Plasma' })).specimenType).toBe(
+      'Plasma',
+    );
+    expect(
+      (await a.labs.update(saved.id, { specimenType: null })).specimenType,
+    ).toBeNull();
+  });
   it('preserves unusual values with a warning, and rejects invalid values or unsupported units', async () => {
     const row = await a.bloodPressure.create(
       { ...payloads['blood-pressure'], systolic: 320 },

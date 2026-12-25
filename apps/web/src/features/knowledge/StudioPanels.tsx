@@ -1,3 +1,4 @@
+import { SearchSelect } from '../../ui/SearchPicker';
 import { useEffect, useState } from 'react';
 import { request, post } from '../medical/client';
 import type { Registration } from '../../../../../packages/knowledge/src/types';
@@ -106,22 +107,17 @@ export function MetadataFields({
           onChange={(e) => onChange({ ...value, authors: e.target.value.split('\n') })}
         />
       </label>
-      <label>
+      <div>
         Source type
-        <select
+        <SearchSelect
+          label="Source type"
           value={value.sourceType}
-          onChange={(e) =>
-            onChange({
-              ...value,
-              sourceType: e.target.value as Registration['sourceType'],
-            })
+          onChange={(source) =>
+            onChange({ ...value, sourceType: source as Registration['sourceType'] })
           }
-        >
-          {sourceType.options.map((t) => (
-            <option key={t}>{t}</option>
-          ))}
-        </select>
-      </label>
+          options={sourceType.options}
+        />
+      </div>
       <label>
         Topics (comma separated)
         <input

@@ -21,6 +21,7 @@ executor = ThreadPoolExecutor(max_workers=1)
 slots = threading.BoundedSemaphore(1)
 embed_lock = threading.Lock()
 model = None
+MAX_STUDIO_PAGES = 30
 
 
 def auth(request: Request):
@@ -40,8 +41,26 @@ def save_status(folder: Path, state: str, code=None):
 def run_job(folder: Path):
     try:
         save_status(folder, "extracting")
-        # Child process can be killed on timeout; do not log library errors/content.
-        subprocess.run([sys.executable, "-m", "app.extract", str(folder / "source.pdf"), str(folder / "artifacts")], timeout=300, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        import pypdfium2
+
+        source = folder / "source.pdf"
+        pdf = pypdfium2.PdfDocument(source)
+        try:
+            pages = len(pdf)
+        finally:
+            pdf.close()
+        if not 1 <= pages <= MAX_STUDIO_PAGES:
+            save_status(folder, "failed", "PDF_PAGE_LIMIT")
+            return
+        # Keep raw parser errors and document content out of logs.
+        command = [
+            sys.executable, "-m", "app.extract", str(source),
+            str(folder / "artifacts"), "--max-pages", str(MAX_STUDIO_PAGES),
+            "--max-bytes", str(10 * 1024 * 1024),
+        ]
+        if os.environ.get("PARSER_OFFLINE") == "true":
+            command.append("--offline")
+        subprocess.run(command, timeout=300, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         save_status(folder, "complete")
     except subprocess.TimeoutExpired:
         save_status(folder, "failed", "EXTRACTION_TIMEOUT")
@@ -53,7 +72,7 @@ def run_job(folder: Path):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "parser": "docling", "mode": "local-phase1", "maxPages": 20}
+    return {"status": "ok", "parser": "docling", "mode": "local-phase1", "maxPages": MAX_STUDIO_PAGES}
 
 
 @app.post("/extract", status_code=202, dependencies=[Depends(auth)])

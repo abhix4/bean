@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "pnpm --parallel --filter './apps/*' dev",
+    "dev:medical": "node scripts/dev-medical.mjs",
     "build": "pnpm --filter @kidney/web build",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.knowledge-cli.json",
     "lint": "eslint .",

@@ -181,15 +181,13 @@ body {
   box-shadow: none !important;
   border-radius: 999px;
 }
-.kidney-app [aria-label='Filter by period'],
-.kidney-app [aria-label='Filter logs by period'] {
+.kidney-app [aria-label='Filter by period'] {
   padding: 4px;
   border: 0;
   border-radius: 999px;
   background: var(--surface-low);
 }
-.kidney-app [aria-label='Filter by period'] button,
-.kidney-app [aria-label='Filter logs by period'] button {
+.kidney-app [aria-label='Filter by period'] button {
   border-radius: 999px;
   min-height: 36px;
 }
@@ -342,12 +340,7 @@ body {
   border-color: var(--outline);
 }
 .kidney-app .kidney-chat-heading {
-  padding-bottom: 14px;
   border-bottom: 1px solid var(--outline);
-}
-.kidney-app .kidney-main .kidney-chat-heading h1 {
-  font-size: 22px !important;
-  font-weight: 700 !important;
 }
 .kidney-app .kidney-chat-icon-button {
   border-radius: 999px;
@@ -367,16 +360,6 @@ body {
   border: 0;
   background: var(--surface-low);
 }
-.kidney-app .kidney-chat-composer {
-  border-color: var(--outline);
-  border-radius: 24px;
-  background: #fff;
-  box-shadow: none;
-}
-.kidney-app .kidney-chat-send {
-  background: #000;
-  color: white;
-}
 .kidney-app .kidney-nav {
   display: flex;
   justify-content: space-around;
@@ -388,7 +371,7 @@ body {
   box-shadow: none;
   backdrop-filter: none;
 }
-.kidney-app .kidney-nav button {
+.kidney-app .kidney-nav a {
   min-height: 52px;
   flex: 1;
   font-size: 11px !important;
@@ -396,22 +379,22 @@ body {
   gap: 3px;
   color: var(--muted) !important;
 }
-.kidney-app .kidney-nav button > span {
+.kidney-app .kidney-nav a > span {
   background: transparent !important;
   padding: 0 !important;
   border-radius: 0;
   color: inherit !important;
 }
-.kidney-app .kidney-nav button[data-active='true'] {
+.kidney-app .kidney-nav a[data-active='true'] {
   color: #000 !important;
 }
-.kidney-app .kidney-nav button[data-active='true'] svg {
+.kidney-app .kidney-nav a[data-active='true'] svg {
   stroke-width: 2.5;
 }
-.kidney-app .kidney-nav button i {
+.kidney-app .kidney-nav a i {
   display: none;
 }
-.kidney-app .kidney-nav button[data-bean='true'] {
+.kidney-app .kidney-nav a[data-bean='true'] {
   position: absolute;
   right: 20px;
   bottom: calc(84px + env(safe-area-inset-bottom));
@@ -429,11 +412,11 @@ body {
   color: white !important;
   box-shadow: 0 2px 4px #00000008;
 }
-.kidney-app .kidney-nav button[data-bean='true'] > span {
+.kidney-app .kidney-nav a[data-bean='true'] > span {
   display: grid;
   place-items: center;
 }
-.kidney-app .kidney-nav button[data-bean='true'] .bean-mascot {
+.kidney-app .kidney-nav a[data-bean='true'] .bean-mascot {
   width: 25px;
   height: 25px;
   padding: 0;
@@ -445,9 +428,9 @@ body {
   font-size: 13px;
   font-weight: 500;
 }
-.kidney-app[data-screen='agent'] .kidney-nav button[data-bean='true'],
-.kidney-app:has([aria-label='Report review']) .kidney-nav button[data-bean='true'],
-.kidney-app:has([data-testid='prescription-item']) .kidney-nav button[data-bean='true'] {
+.kidney-app[data-screen='agent'] .kidney-nav a[data-bean='true'],
+.kidney-app:has([aria-label='Report review']) .kidney-nav a[data-bean='true'],
+.kidney-app:has([data-testid='prescription-item']) .kidney-nav a[data-bean='true'] {
   display: none;
 }
 .kidney-app .kidney-log-overlay {
@@ -995,10 +978,10 @@ body {
     padding: 10px;
     font-size: 11px;
   }
-  .kidney-app .kidney-nav button {
+  .kidney-app .kidney-nav a {
     font-size: 10px !important;
   }
-  .kidney-app .kidney-nav button[data-bean='true'] {
+  .kidney-app .kidney-nav a[data-bean='true'] {
     right: 16px;
   }
 }
@@ -1292,18 +1275,6 @@ body {
   font-size: 13px;
   color: var(--muted);
 }
-.bean-chat-brand > span {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.bean-chat-brand small {
-  font-family: var(--font-ui);
-  font-size: 11px;
-  font-weight: 400;
-  letter-spacing: 0;
-  color: var(--muted);
-}
 /* Reset legacy card and button rules inside the new page compositions. */
 .kidney-app .kidney-main .stitch-profile-fields {
   gap: 0;
@@ -1368,30 +1339,11 @@ body {
   border-radius: 999px;
   flex: 0 1 auto;
 }
-.kidney-app [aria-label='Filter records by period'],
-.kidney-app [aria-label='Filter logs by period'] {
-  background: #efefef;
-}
 .kidney-log-overlay input[name='amountMl'],
 .kidney-log-overlay input[name='volumeMl'],
 .kidney-log-overlay input[name='systolic'],
 .kidney-log-overlay input[name='diastolic'] {
   font-size: 36px !important;
-}
-.kidney-app[data-screen='agent'] .kidney-nav {
-  display: none;
-}
-.kidney-app[data-screen='agent'] .kidney-main {
-  padding: 12px 20px 0 !important;
-}
-.kidney-app[data-screen='agent'] .kidney-chat-screen {
-  height: calc(100dvh - 12px);
-}
-.kidney-app .kidney-chat-heading {
-  gap: 8px;
-}
-.kidney-app .kidney-chat-heading .bean-chat-brand {
-  margin-right: auto;
 }
 .kidney-app .kidney-chat-icon-button {
   flex-shrink: 0;

@@ -14,7 +14,7 @@ export const markers = [
 ] as const;
 export const labUnits: Record<(typeof markers)[number], readonly string[]> = {
   Creatinine: ['mg/dL', 'µmol/L', 'umol/L'],
-  eGFR: ['mL/min/1.73m²', 'mL/min/1.73m2'],
+  eGFR: ['mL/min/1.73m²', 'mL/min/1.73m2', 'mL/min/1.73 m²'],
   BUN: ['mg/dL', 'mmol/L'],
   Urea: ['mg/dL', 'mmol/L'],
   Potassium: ['mmol/L', 'mEq/L'],
@@ -76,6 +76,14 @@ export const schemas = {
       marker: biomarkerSchema,
       value: z.number().nonnegative().finite(),
       unit: labUnitSchema.default(''),
+      specimenType: z
+        .string()
+        .trim()
+        .min(1)
+        .max(100)
+        .regex(/^[^\u0000-\u001f\u007f]+$/)
+        .nullable()
+        .optional(),
       notes: z.string().max(1000).default(''),
     })
     .strict()

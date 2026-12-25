@@ -1,5 +1,5 @@
-import { it, expect } from 'vitest';
-import { studioFixture, metadata } from './studio-fixture';
+import { it, expect, vi } from 'vitest';
+import { studioFixture, metadata, fixturePdf } from './studio-fixture';
 const post = (value: unknown) => ({
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
@@ -151,5 +151,133 @@ it('requires authentication at the production API boundary before knowledge stor
       { FIREBASE_PROJECT_ID: 'studio-auth-test', DEMO_MODE: 'false' } as never,
     );
     expect(response.status).toBe(401);
+  }
+});
+
+it('opens Studio without embedding credentials and reports missing credentials only for search', async () => {
+  const f = await studioFixture();
+  try {
+    delete f.env.KNOWLEDGE_PARSER_TOKEN;
+    expect((await f.call('overview')).status).toBe(200);
+    expect((await f.call('documents')).status).toBe(200);
+    const search = await f.call('search', post({ query: 'kidney function' }));
+    expect(search.status).toBe(503);
+    expect(await search.json()).toMatchObject({
+      error: { code: 'KNOWLEDGE_LOCAL_CONFIG' },
+    });
+    expect(
+      (await f.call('overview', { headers: { 'X-Test-User': 'ordinary' } })).status,
+    ).toBe(403);
+  } finally {
+    await f.dispose();
+  }
+});
+
+it('processes an uploaded source locally, requires review, then retrieves the published source', async () => {
+  const f = await studioFixture();
+  try {
+    f.parserControl.longParagraph = true;
+    const registered = await f.service.register(
+      new File([fixturePdf()], 'source.pdf', { type: 'application/pdf' }),
+      metadata,
+      'admin',
+    );
+    const path = 'documents/' + registered.version.id + '/process';
+    expect(
+      (await f.call(path, { ...post({}), headers: { 'X-Test-User': 'ordinary' } }))
+        .status,
+    ).toBe(403);
+    expect(
+      (await f.call(path, { ...post({}), headers: { Origin: 'https://evil.example' } }))
+        .status,
+    ).toBe(403);
+    expect((await f.call(path, post({}))).status).toBe(200);
+    expect(await (await f.call(path)).json()).toMatchObject({ state: 'complete' });
+    expect(await (await f.call(path + '/finish', post({}))).json()).toMatchObject({
+      state: 'review_required',
+    });
+    expect(await (await f.call(path + '/finish', post({}))).json()).toMatchObject({
+      state: 'review_required',
+    });
+    const search = () =>
+      f.call('search', post({ query: 'filters blood', options: { mode: 'hybrid' } }));
+    expect(await (await search()).json()).toMatchObject({ data: [] });
+    expect(
+      (
+        await f.call(
+          'documents/' + registered.version.id + '/publish',
+          post({
+            reviewedSourceAndExtraction: true,
+            notes: 'Reviewed synthetic source and extraction.',
+          }),
+        )
+      ).status,
+    ).toBe(200);
+    const result = (await (await search()).json()) as {
+      data: { source: { documentVersionId: string } }[];
+    };
+    expect(
+      result.data.some((r) => r.source.documentVersionId === registered.version.id),
+    ).toBe(true);
+    expect((await f.call(path, post({}))).status).toBe(409);
+  } finally {
+    await f.dispose();
+  }
+});
+
+it('rejects mismatched extraction and reports a busy parser without publishing', async () => {
+  const f = await studioFixture();
+  try {
+    const registered = await f.service.register(
+      new File([fixturePdf()], 'source.pdf', { type: 'application/pdf' }),
+      metadata,
+      'admin',
+    );
+    const path = 'documents/' + registered.version.id + '/process';
+    f.parserControl.busy = true;
+    expect((await f.call(path, post({}))).status).toBe(409);
+    f.parserControl.busy = false;
+    expect((await f.call(path, post({}))).status).toBe(200);
+    f.parserControl.corruptArtifact = true;
+    const response = await f.call(path + '/finish', post({}));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      error: { code: 'SOURCE_HASH_MISMATCH' },
+    });
+    expect((await f.service.version(registered.version.id)).state).toBe('uploaded');
+  } finally {
+    await f.dispose();
+  }
+});
+
+it('identifies an upload storage failure instead of returning a generic internal error', async () => {
+  const f = await studioFixture();
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    f.env.KNOWLEDGE_BUCKET = {
+      put: async () => {
+        throw new Error('synthetic storage failure with private details');
+      },
+    } as unknown as R2Bucket;
+    const form = new FormData();
+    form.set('file', new Blob([fixturePdf()], { type: 'application/pdf' }), 'source.pdf');
+    form.set('metadata', JSON.stringify(metadata));
+    const response = await f.call('documents', { method: 'POST', body: form });
+    expect(response.status).toBe(503);
+    const result = await response.json();
+    expect(result).toMatchObject({
+      error: { code: 'KNOWLEDGE_SOURCE_STORAGE_FAILED', referenceId: expect.any(String) },
+    });
+    expect(JSON.stringify(result)).not.toContain('private details');
+    expect(
+      (
+        await f.db
+          .prepare('SELECT COUNT(*) AS count FROM knowledge_document_versions')
+          .first<{ count: number }>()
+      )?.count,
+    ).toBe(0);
+  } finally {
+    log.mockRestore();
+    await f.dispose();
   }
 });

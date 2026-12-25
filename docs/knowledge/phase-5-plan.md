@@ -1,8 +1,9 @@
 # Phase 5 plan — medical knowledge integration with Bean's assistant
 
-Status: **planning only**, following reduced Phase 4 acceptance.
-No assistant integration, deployment, model call, corpus reindex or synchronization
-is implemented or enabled by this plan.
+Status: original planning baseline, following reduced Phase 4 acceptance.
+See [Phase 5 local engineering implementation](phase-5.md) for the implemented
+request scope, discrepancies, verification and remaining clinical release gates.
+This original plan itself enables no deployment, model call, corpus reindex or synchronization.
 
 ## Goal and boundaries
 

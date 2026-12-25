@@ -13,6 +13,18 @@ def client(monkeypatch):
     return TestClient(app)
 
 
+def fixture_pdf(pages=1):
+    import io
+    import pypdfium2
+    pdf = pypdfium2.PdfDocument.new()
+    for _ in range(pages):
+        pdf.new_page(100, 100).close()
+    output = io.BytesIO()
+    pdf.save(output)
+    pdf.close()
+    return output.getvalue()
+
+
 def headers():
     return {'Authorization': 'Bearer parser-unit-test-token-not-production', 'Content-Type': 'application/pdf'}
 
@@ -44,6 +56,7 @@ def test_timeout_does_not_expose_source_or_library_errors(tmp_path, monkeypatch)
     import app.main as module
     folder = tmp_path / ('a' * 64)
     folder.mkdir()
+    (folder / 'source.pdf').write_bytes(fixture_pdf())
     monkeypatch.setattr(module.subprocess, 'run', lambda *a, **k: (_ for _ in ()).throw(subprocess.TimeoutExpired('test', 1)))
     module.slots.acquire()
     module.run_job(folder)
@@ -82,3 +95,31 @@ def test_scanned_pdf_uses_real_ocr(tmp_path):
     assert '250' in text
     assert 'SYNTHETIC' in text
     assert all(b['pageStart'] == 1 and b['pageEnd'] == 1 for b in result['blocks'])
+
+
+def test_ui_processing_bounds_pages_and_forces_offline_when_configured(tmp_path, monkeypatch):
+    import app.main as module
+    folder = tmp_path / ('b' * 64)
+    folder.mkdir()
+    (folder / 'source.pdf').write_bytes(fixture_pdf(22))
+    commands = []
+    monkeypatch.setenv('PARSER_OFFLINE', 'true')
+    monkeypatch.setattr(module.subprocess, 'run', lambda command, **kwargs: commands.append(command))
+    module.slots.acquire()
+    module.run_job(folder)
+    assert '--offline' in commands[0]
+    assert commands[0][commands[0].index('--max-pages') + 1] == '30'
+    assert json.loads((folder / 'status.json').read_text())['state'] == 'complete'
+
+
+def test_ui_processing_reports_page_limit_before_extraction(tmp_path, monkeypatch):
+    import app.main as module
+    folder = tmp_path / ('c' * 64)
+    folder.mkdir()
+    (folder / 'source.pdf').write_bytes(fixture_pdf(31))
+    commands = []
+    monkeypatch.setattr(module.subprocess, 'run', lambda command, **kwargs: commands.append(command))
+    module.slots.acquire()
+    module.run_job(folder)
+    assert commands == []
+    assert json.loads((folder / 'status.json').read_text())['code'] == 'PDF_PAGE_LIMIT'

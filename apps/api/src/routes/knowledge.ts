@@ -1,3 +1,5 @@
+import { operation } from '../utils/operation';
+import { localProcessing } from '../services/knowledge/local-processing';
 import { studioService } from '../services/knowledge/studio';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -27,7 +29,7 @@ const paging = z.object({
 export function createKnowledgeRoutes() {
   const routes = new Hono<{
     Bindings: KnowledgeEnvironment;
-    Variables: { userId: string };
+    Variables: { userId: string; knowledgeUploadStage?: string };
   }>();
   routes.use('/admin/knowledge/*', async (c, next) => {
     c.header('Cache-Control', 'private, no-store');
@@ -269,9 +271,16 @@ export function createKnowledgeRoutes() {
     c.json(await sync(c.env).pruneRetired(idSchema.parse(c.req.param('id')))),
   );
   routes.post('/admin/knowledge/documents', async (c) => {
+    c.set('knowledgeUploadStage', 'content_type');
     if (!c.req.header('Content-Type')?.toLowerCase().startsWith('multipart/form-data;'))
       throw new AppError(415, 'INVALID_UPLOAD_TYPE', 'Use multipart/form-data.');
-    const form = await c.req.formData();
+    c.set('knowledgeUploadStage', 'read_multipart');
+    const form = await operation(
+      'KNOWLEDGE_MULTIPART_FAILED',
+      'Could not read the PDF upload. Reselect the PDF and retry.',
+      () => c.req.formData(),
+    );
+    c.set('knowledgeUploadStage', 'validate_upload_fields');
     if (
       [...form.keys()].some(
         (k) => !['file', 'metadata'].includes(k) || form.getAll(k).length !== 1,
@@ -282,11 +291,11 @@ export function createKnowledgeRoutes() {
       metadata = form.get('metadata');
     if (!(file instanceof File) || typeof metadata !== 'string')
       throw new AppError(400, 'INVALID_UPLOAD', 'Provide one PDF and metadata.');
-    const result = await service(c.env).register(
-      file,
-      registrationSchema.parse(JSON.parse(metadata)),
-      c.get('userId'),
-    );
+    c.set('knowledgeUploadStage', 'validate_metadata');
+    const parsedMetadata = registrationSchema.parse(JSON.parse(metadata));
+    c.set('knowledgeUploadStage', 'register_source');
+    const result = await service(c.env).register(file, parsedMetadata, c.get('userId'));
+    c.set('knowledgeUploadStage', 'record_registration_audit');
     await studioService(c.env).audit(
       c.get('userId'),
       'document:register',
@@ -325,6 +334,15 @@ export function createKnowledgeRoutes() {
       ...page,
     });
   });
+  routes.post('/admin/knowledge/documents/:id/process', async (c) =>
+    c.json(await localProcessing(c.env).start(idSchema.parse(c.req.param('id')))),
+  );
+  routes.get('/admin/knowledge/documents/:id/process', async (c) =>
+    c.json(await localProcessing(c.env).status(idSchema.parse(c.req.param('id')))),
+  );
+  routes.post('/admin/knowledge/documents/:id/process/finish', async (c) =>
+    c.json(await localProcessing(c.env).finish(idSchema.parse(c.req.param('id')))),
+  );
   routes.post('/admin/knowledge/documents/:id/ingest', async (c) =>
     c.json(
       await service(c.env).ingest(

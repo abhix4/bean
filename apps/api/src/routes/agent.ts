@@ -1,3 +1,9 @@
+import {
+  knowledgeAdapters,
+  type KnowledgeEnvironment,
+} from '../services/knowledge/adapters';
+import { knowledgeService } from '../services/knowledge/service';
+import type { AgentKnowledge } from '../agent/knowledge-tools';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { LanguageModel } from 'ai';
@@ -12,12 +18,15 @@ import { runAgent, replayMessage, stopAgent } from '../agent/agent';
 import { safetyResponse } from '../agent/prompt';
 import { notFound } from '../utils/errors';
 export type AgentEnv = {
-  Bindings: ModelConfig & {
-    DB: D1Database;
-    AGENT_HISTORY_MESSAGES?: string;
-    AGENT_CONTEXT_CHARS?: string;
-    AGENT_TIMEOUT_MS?: string;
-  };
+  Bindings: ModelConfig &
+    KnowledgeEnvironment & {
+      AGENT_MEDICAL_ENABLED?: string;
+      AGENT_MEDICAL_PILOT_UIDS?: string;
+      DB: D1Database;
+      AGENT_HISTORY_MESSAGES?: string;
+      AGENT_CONTEXT_CHARS?: string;
+      AGENT_TIMEOUT_MS?: string;
+    };
   Variables: { userId: string };
 };
 const id = z.string().uuid();
@@ -133,7 +142,45 @@ export function createAgentRoutes(
       return replayMessage(message);
     }
     try {
+      const medicalPilot =
+        c.env.AGENT_MEDICAL_ENABLED === 'true' &&
+        (c.env.AGENT_MEDICAL_PILOT_UIDS ?? '')
+          .split(',')
+          .map((id) => id.trim())
+          .includes(c.get('userId'));
+      let knowledge: AgentKnowledge | undefined;
+      // The agent receives only read capabilities; no admin service or credentials.
+      if (medicalPilot && c.env.KNOWLEDGE_LOCAL_MODE === 'true') {
+        try {
+          const deps = knowledgeAdapters(c.env, {
+            signal: c.req.raw.signal,
+            timeoutMs: 8000,
+          });
+          const service = knowledgeService(deps);
+          knowledge = {
+            search: service.searchReport,
+            eligible: async (source) =>
+              Boolean(
+                await deps.db
+                  .prepare(
+                    "SELECT c.id FROM knowledge_chunks c JOIN knowledge_document_versions v ON v.id=c.document_version_id WHERE c.id=? AND c.document_version_id=? AND v.document_id=? AND v.version=? AND c.status='active' AND v.state='ready' AND EXISTS(SELECT 1 FROM knowledge_reviews r WHERE r.document_version_id=v.id AND r.decision='approved' AND r.extraction_hash=v.extraction_hash)",
+                  )
+                  .bind(
+                    source.chunkId,
+                    source.documentVersionId,
+                    source.documentId,
+                    source.version,
+                  )
+                  .first(),
+              ),
+          };
+        } catch {
+          /* Missing local bindings yield explicit unavailable evidence. */
+        }
+      }
       const started = await runAgent({
+        medicalPilot,
+        knowledge,
         db: c.env.DB,
         userId: c.get('userId'),
         store,

@@ -58,8 +58,59 @@ export const fluidResultSchema = z.object({
 });
 export type FluidToolResult = z.infer<typeof fluidResultSchema>;
 
+export const medicalSourceSchema = z.object({
+  blockIds: z.array(z.string()).optional(),
+  contentHash: z.string().optional(),
+  chunkId: z.string(),
+  documentId: z.string(),
+  documentVersionId: z.string(),
+  title: z.string(),
+  publisher: z.string(),
+  version: z.string(),
+  sourceType: z.string(),
+  sourceUrl: z.url({ protocol: /^https?$/ }),
+  publicationDate: z.string().optional(),
+  publicationYear: z.number().optional(),
+  edition: z.string().optional(),
+  doi: z.string().optional(),
+  headingPath: z.array(z.string()),
+  pageStart: z.number(),
+  pageEnd: z.number(),
+  printedPageLabel: z.string().optional(),
+});
+export const evidenceResultSchema = z.object({
+  kind: z.literal('medical-evidence'),
+  trust: z.literal('untrusted_source_data'),
+  status: z.enum(['available', 'insufficient', 'unavailable']),
+  passages: z.array(
+    z.object({
+      citationId: z.string(),
+      content: z.string(),
+      source: medicalSourceSchema,
+      contextSource: medicalSourceSchema.optional(),
+      independentSources: z.array(medicalSourceSchema).optional(),
+    }),
+  ),
+  missingInformation: z.array(z.string()),
+  claimSupport: z.literal('not_verified'),
+  conflictAssessment: z.literal('not_assessed'),
+});
+export type AgentDataParts = { medicalReferences: z.infer<typeof evidenceResultSchema> };
+export const trendResultSchema = z.object({
+  kind: z.literal('biomarker-trend'),
+  marker: z.string(),
+  unit: z.string(),
+  records: z.array(record),
+  hasMore: z.boolean(),
+  difference: z.number().nullable(),
+  percentChange: z.number().nullable(),
+  elapsedDays: z.number().nullable(),
+  missingInformation: z.array(z.string()),
+});
 export const toolResultSchema = z.discriminatedUnion('kind', [
   medicalToolResultSchema,
+  evidenceResultSchema,
+  trendResultSchema,
   medicationDraftSchema,
   z.object({
     kind: z.literal('log'),

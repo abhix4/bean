@@ -1,3 +1,4 @@
+import { choosePicker } from './search-picker-browser.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
 const origin = process.env.BEAN_WEB_URL;
@@ -19,7 +20,7 @@ async function upload(file, type) {
     await page.getByRole('button', { name: 'Back to records', exact: true }).isVisible()
   )
     await page.getByRole('button', { name: 'Back to records', exact: true }).click();
-  await page.locator('nav').getByRole('button', { name: 'Records', exact: true }).click();
+  await page.locator('nav').getByRole('link', { name: 'Records', exact: true }).click();
   await page.locator('.exact-record-links').evaluate((element) => {
     element.open = true;
   });
@@ -27,7 +28,10 @@ async function upload(file, type) {
   await page.getByText('Add document', { exact: true }).click();
   await page.getByLabel('Choose medical document').setInputFiles(file);
   await page.getByText('Document options', { exact: true }).click();
-  await page.getByLabel('Document type', { exact: true }).selectOption(type);
+  await choosePicker(
+    page.getByRole('button', { name: 'Document type', exact: true }),
+    type,
+  );
   await page
     .getByRole('checkbox', { name: 'This document contains synthetic data.' })
     .check();

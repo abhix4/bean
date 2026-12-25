@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -87,7 +88,72 @@ export async function studioFixture() {
     );
     return next;
   };
+  const parserControl = { corruptArtifact: false, busy: false, longParagraph: false };
+  const extracted = new Map<string, unknown>();
   const parser = createServer(async (req, res) => {
+    if (
+      req.headers.authorization === 'Bearer synthetic-only' &&
+      req.url === '/extract' &&
+      req.method === 'POST'
+    ) {
+      if (parserControl.busy) {
+        res.writeHead(429);
+        res.end();
+        return;
+      }
+      const bytes: Buffer[] = [];
+      for await (const part of req) bytes.push(part);
+      const checksum = createHash('sha256').update(Buffer.concat(bytes)).digest('hex');
+      extracted.set(
+        checksum,
+        medicalProofDirectory
+          ? JSON.parse(readFileSync(join(medicalProofDirectory, 'document.json'), 'utf8'))
+          : {
+              schemaVersion: 1,
+              sourceSha256: checksum,
+              parser: 'synthetic-fixture',
+              pageCount: 1,
+              blocks: [
+                {
+                  id: 'p1',
+                  kind: 'text',
+                  text: parserControl.longParagraph
+                    ? `${quote} ${'Synthetic source context. '.repeat(150)}`
+                    : quote,
+                  headingPath: ['Synthetic'],
+                  pageStart: 1,
+                  pageEnd: 1,
+                },
+              ],
+              warnings: [],
+            },
+      );
+      res.writeHead(202, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ jobId: checksum, state: 'complete' }));
+      return;
+    }
+    const job = req.url?.match(/^\/jobs\/([a-f0-9]{64})(\/artifact)?$/);
+    if (
+      job &&
+      req.headers.authorization === 'Bearer synthetic-only' &&
+      extracted.has(job[1])
+    ) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      const artifact = extracted.get(job[1]) as Record<string, unknown>;
+      res.end(
+        JSON.stringify(
+          job[2]
+            ? {
+                ...artifact,
+                ...(parserControl.corruptArtifact
+                  ? { sourceSha256: '0'.repeat(64) }
+                  : {}),
+              }
+            : { jobId: job[1], state: 'complete' },
+        ),
+      );
+      return;
+    }
     if (req.url !== '/embed' || req.headers.authorization !== 'Bearer synthetic-only') {
       res.writeHead(403);
       res.end();
@@ -163,6 +229,7 @@ export async function studioFixture() {
     db,
     bucket,
     service,
+    parserControl,
     env,
     app,
     call,

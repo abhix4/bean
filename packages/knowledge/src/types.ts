@@ -10,7 +10,7 @@ export const sourceType = z.enum([
   'patient_education',
   'consensus',
 ]);
-const url = z.url().refine((v) => new URL(v).protocol === 'https:', 'Use HTTPS');
+const url = z.url({ protocol: /^https$/ });
 export const registrationSchema = z
   .object({
     authors: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
@@ -60,7 +60,7 @@ export const extractionSchema = z
     schemaVersion: z.literal(1),
     sourceSha256: z.string().regex(/^[a-f0-9]{64}$/),
     parser: z.string().min(1).max(100),
-    pageCount: z.number().int().min(1).max(20),
+    pageCount: z.number().int().min(1).max(30),
     blocks: z.array(blockSchema).min(1).max(2000),
     warnings: z.array(z.string().max(200)).max(50),
   })
@@ -143,6 +143,8 @@ export const searchSchema = z
   })
   .strict();
 export interface CitationSource {
+  blockIds?: string[];
+  contentHash?: string;
   chunkId: string;
   documentId: string;
   documentVersionId: string;

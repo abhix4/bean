@@ -211,17 +211,17 @@ textarea {
   box-shadow: 0 -8px 24px #4e3b5f08;
 }
 
-.kidney-nav button {
+.kidney-nav a {
   color: #9a90a2 !important;
   font-size: var(--type-label) !important;
 }
 
-.kidney-nav button[data-active='true'] {
+.kidney-nav a[data-active='true'] {
   color: #5f4778 !important;
   font-weight: 700 !important;
 }
 
-.kidney-nav button[data-active='true'] > span {
+.kidney-nav a[data-active='true'] > span {
   border: 0;
   border-radius: 12px;
   background: #eee6f5 !important;
@@ -520,15 +520,15 @@ body {
   box-shadow: 0 -8px 24px #20242c0a;
 }
 
-.kidney-nav button {
+.kidney-nav a {
   color: #888 !important;
 }
 
-.kidney-nav button[data-active='true'] {
+.kidney-nav a[data-active='true'] {
   color: #176cf2 !important;
 }
 
-.kidney-nav button[data-active='true'] > span {
+.kidney-nav a[data-active='true'] > span {
   background: #edf4ff !important;
   color: #176cf2 !important;
 }
@@ -603,33 +603,33 @@ body {
   }
 }
 
-.kidney-main:has(.kidney-chat-screen) {
-  padding-bottom: calc(84px + env(safe-area-inset-bottom)) !important;
-}
 .kidney-chat-screen {
-  position: relative;
   display: flex;
+  flex: 1;
   flex-direction: column;
-  height: calc(100dvh - 97px - env(safe-area-inset-bottom));
   min-height: 0;
   gap: 0;
   padding-top: 2px;
   color: #242424;
 }
 .kidney-chat-heading {
+  position: relative;
   display: flex;
-  flex: 0 0 52px;
+  flex: 0 0 80px;
   align-items: center;
-  gap: 9px;
-  padding-bottom: 8px;
+  justify-content: space-between;
 }
-.kidney-main .kidney-chat-heading h1 {
-  flex: 1;
-  margin: 0;
-  color: #242424;
-  font-size: 20px !important;
-  font-weight: 650 !important;
-  letter-spacing: -0.6px !important;
+.kidney-chat-header-mascot {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border: 1px solid var(--outline);
+  border-radius: 50%;
+  pointer-events: none;
 }
 .kidney-chat-icon-button {
   display: inline-flex;
@@ -655,7 +655,7 @@ body {
 }
 .kidney-chat-drawer-layer {
   position: absolute;
-  inset: -13px -20px calc(-85px - env(safe-area-inset-bottom));
+  inset: 0;
   z-index: 60;
   background: #0005;
 }
@@ -665,7 +665,7 @@ body {
   display: flex;
   flex-direction: column;
   width: min(310px, calc(100% - 42px));
-  padding: 16px;
+  padding: 16px 16px max(16px, env(safe-area-inset-bottom));
   background: #f9f9f9;
   box-shadow: 8px 0 30px #0000000d;
 }
@@ -896,23 +896,21 @@ body {
 .kidney-chat-markdown {
   min-width: 0;
   white-space: normal;
+  line-height: 1.65;
 }
 .kidney-main .kidney-chat-markdown p {
-  margin: 0 0 13px;
+  margin: 0 0 12px;
   color: #323232 !important;
-  font-size: 14px;
-  line-height: 1.85;
-}
-.kidney-chat-markdown > :last-child {
-  margin-bottom: 0;
+  font-size: inherit;
+  line-height: inherit;
 }
 .kidney-chat-markdown strong {
   font-weight: 650;
 }
 .kidney-chat-markdown ul,
 .kidney-chat-markdown ol {
-  padding-left: 23px;
-  margin: 10px 0 16px;
+  padding-inline-start: 22px;
+  margin: 8px 0 14px;
 }
 .kidney-chat-markdown ul {
   list-style: disc;
@@ -920,17 +918,25 @@ body {
 .kidney-chat-markdown ol {
   list-style: decimal;
 }
-.kidney-chat-markdown li {
-  padding-left: 3px;
-  margin: 5px 0;
+.kidney-chat-markdown li + li {
+  margin-top: 5px;
 }
-.kidney-main .kidney-chat-markdown h1,
-.kidney-main .kidney-chat-markdown h2,
-.kidney-main .kidney-chat-markdown h3 {
-  margin: 18px 0 9px;
-  font-size: 17px !important;
+.kidney-main .kidney-chat-markdown li > p:last-child,
+.kidney-main .kidney-chat-markdown blockquote > p:last-child {
+  margin-bottom: 0;
+}
+.kidney-main .kidney-chat-markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: 16px 0 6px;
+  font-size: 1.08em !important;
   font-weight: 650;
-  letter-spacing: -0.3px !important;
+  line-height: 1.4;
+  letter-spacing: normal !important;
+}
+.kidney-main .kidney-chat-markdown > :first-child {
+  margin-top: 0;
+}
+.kidney-main .kidney-chat-markdown > :last-child {
+  margin-bottom: 0;
 }
 .kidney-chat-markdown a {
   color: #3b6f9e;
@@ -1075,81 +1081,66 @@ body {
 .kidney-chat-input-area {
   position: relative;
   flex-shrink: 0;
-  padding-top: 9px;
-  background: #fff;
+  padding-top: 4px;
 }
 .kidney-chat-consent {
   display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  margin: 0 5px 10px;
-  color: #919191;
-  font-size: 10px;
-  line-height: 1.6;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 2px;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
   cursor: pointer;
 }
 .kidney-main .kidney-chat-consent input {
-  width: 14px;
-  height: 14px;
-  flex: 0 0 14px;
-  margin-top: 1px;
-  accent-color: #555;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
 }
 .kidney-chat-composer {
   padding: 5px 8px 7px;
-  border: 1px solid #efefef;
-  border-radius: 25px;
-  background: #f4f4f4;
+  border: 1px solid var(--outline);
+  border-radius: 24px;
+  background: #fff;
   transition: border-color 140ms;
 }
 .kidney-chat-composer:focus-within {
-  border-color: #a7a7a7;
+  border-color: #767676;
 }
-.kidney-chat-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
-.kidney-main .kidney-chat-form textarea {
+.kidney-app .kidney-chat-composer textarea {
   display: block;
   width: 100%;
-  min-width: 0;
   min-height: 43px;
-  max-height: 144px;
-  box-sizing: border-box;
+  max-height: min(128px, 28dvh);
+  field-sizing: content;
   margin: 0;
   padding: 10px 10px 6px;
   border: 0 !important;
-  border-radius: 16px !important;
   background: transparent !important;
-  color: #292929 !important;
   font-size: 16px;
   line-height: 1.5;
   resize: none;
+  overscroll-behavior: contain;
 }
-.kidney-main .kidney-chat-form textarea:focus-visible {
+.kidney-app .kidney-chat-composer textarea:focus-visible {
   outline: none;
 }
-.kidney-chat-form textarea::placeholder {
-  color: #939393;
+.kidney-chat-composer textarea::placeholder {
+  color: var(--muted);
 }
 .kidney-chat-input-actions {
   display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 8px;
-}
-.kidney-chat-input-tip {
-  flex: 1;
-  color: #ababab;
-  font-size: 10px;
 }
 .kidney-chat-input-actions > button {
   display: grid;
-  flex: 0 0 35px;
+  flex: 0 0 44px;
   place-items: center;
-  width: 35px;
-  height: 35px;
-  margin-right: 1px;
+  height: 44px;
   border: 0;
   border-radius: 50%;
   background: #272727;
@@ -1157,7 +1148,8 @@ body {
   cursor: pointer;
 }
 .kidney-chat-input-actions > button:disabled {
-  background: #b8b8b8;
+  background: #ededed;
+  color: #707070;
   opacity: 1;
 }
 .kidney-chat-input-actions > button:not(:disabled):hover {
@@ -1165,23 +1157,24 @@ body {
 }
 .kidney-chat-quick-actions {
   position: relative;
-  flex: 0 0 35px;
+  flex: 0 0 44px;
 }
 .kidney-chat-quick-actions > summary {
   display: grid;
   place-items: center;
-  width: 35px;
-  height: 35px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   list-style: none;
-  color: #777;
+  color: var(--muted);
   cursor: pointer;
 }
 .kidney-chat-quick-actions > summary::-webkit-details-marker {
   display: none;
 }
-.kidney-chat-quick-actions > summary:hover {
-  background: #e8e8e8;
+.kidney-chat-quick-actions > summary:hover,
+.kidney-chat-quick-actions[open] > summary {
+  background: #f0f0f0;
 }
 .kidney-chat-quick-actions > div {
   position: absolute;
@@ -1210,16 +1203,14 @@ body {
 .kidney-chat-quick-actions button:hover:not(:disabled) {
   background: #f5f5f5;
 }
-.kidney-chat-composer-hint {
-  display: none;
-}
-.kidney-main .kidney-chat-footnote {
+.kidney-chat-footnote {
   flex-shrink: 0;
-  margin: 8px 0 0;
+  margin-top: 7px;
   text-align: center;
-  color: #ababab !important;
-  font-size: 9px;
-  line-height: 1.6;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+  text-wrap: balance;
 }
 .kidney-chat-alert,
 .kidney-chat-notice {
@@ -1257,9 +1248,6 @@ body {
   .kidney-chat-starters button {
     font-size: 10px;
     padding: 8px 10px;
-  }
-  .kidney-chat-input-tip {
-    font-size: 9px;
   }
 }
 
@@ -2201,9 +2189,6 @@ body {
   font-size: 27px !important;
   line-height: 1.3;
 }
-.kidney-main .kidney-chat-heading h1 {
-  font-size: 20px !important;
-}
 .kidney-main [data-ui='eyebrow'] {
   color: var(--bean-muted) !important;
   letter-spacing: 0.8px !important;
@@ -2277,9 +2262,6 @@ body {
   color: var(--bean-ink) !important;
   border-radius: 12px !important;
 }
-.kidney-main .kidney-chat-form textarea {
-  background: transparent !important;
-}
 .kidney-main input[type='checkbox'] {
   accent-color: #242424 !important;
 }
@@ -2341,14 +2323,14 @@ body {
   background: #fffffffa !important;
   box-shadow: none;
 }
-.kidney-nav button[data-active='true'],
-.kidney-nav button[data-active='true'] > span {
+.kidney-nav a[data-active='true'],
+.kidney-nav a[data-active='true'] > span {
   color: #242424 !important;
 }
-.kidney-nav button[data-active='true'] > span {
+.kidney-nav a[data-active='true'] > span {
   background: #efefef !important;
 }
-.kidney-nav button i {
+.kidney-nav a i {
   background: #242424 !important;
 }
 .kidney-auth {
@@ -2407,11 +2389,11 @@ body {
 }
 
 /* Five equal navigation targets, including the dedicated medicines page. */
-.kidney-nav button {
+.kidney-nav a {
   min-width: 0;
   font-size: 12px !important;
 }
-.kidney-nav button > span {
+.kidney-nav a > span {
   padding: 3px 12px;
 }
 @media (max-width: 360px) {
@@ -2419,12 +2401,12 @@ body {
     padding-left: 6px;
     padding-right: 6px;
   }
-  .kidney-nav button {
+  .kidney-nav a {
     font-size: 11px !important;
   }
 }
 
-.kidney-nav button[data-bean='true'] > span {
+.kidney-nav a[data-bean='true'] > span {
   display: grid;
   place-items: center;
   background: #242424 !important;
@@ -2432,7 +2414,7 @@ body {
   border-radius: 14px;
   padding: 3px 14px;
 }
-.kidney-nav button[data-bean='true']:hover > span {
+.kidney-nav a[data-bean='true']:hover > span {
   background: #404040 !important;
 }
 
@@ -2450,6 +2432,42 @@ body {
   margin-bottom: 8px;
 }
 
+.kidney-chat-sources > summary {
+  color: #595959;
+}
+
+.kidney-chat-source-list {
+  display: grid;
+  gap: 8px;
+}
+
+.kidney-chat-source-list > details {
+  border: 1px solid #e7e7e7;
+  border-radius: 8px;
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+}
+
+.kidney-chat-source-list summary {
+  cursor: pointer;
+  color: #404040;
+}
+
+.kidney-chat-source-list summary small {
+  color: #707070;
+  margin-inline-start: 5px;
+}
+
+.kidney-chat-source-list blockquote {
+  margin: 8px 0;
+  white-space: pre-wrap;
+}
+
+.kidney-chat-source-list a {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .bean-mascot {
   display: block;
   flex-shrink: 0;
@@ -2463,11 +2481,6 @@ body {
   top: 14px;
   right: 0;
 }
-.bean-chat-brand {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
 .kidney-chat-empty-icon:has(.bean-mascot) {
   width: 72px;
   height: 72px;
@@ -2477,7 +2490,7 @@ body {
   background: transparent;
   box-shadow: none;
 }
-.kidney-nav button[data-bean='true'] > span {
+.kidney-nav a[data-bean='true'] > span {
   padding: 0 12px;
 }
 .kidney-nav .bean-mascot {
@@ -2485,8 +2498,8 @@ body {
   height: 27px;
 }
 
-.kidney-nav button[data-bean='true'] > span,
-.kidney-nav button[data-bean='true']:hover > span {
+.kidney-nav a[data-bean='true'] > span,
+.kidney-nav a[data-bean='true']:hover > span {
   background: transparent !important;
   padding: 0 8px;
 }

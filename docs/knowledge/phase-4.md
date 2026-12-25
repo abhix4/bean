@@ -37,6 +37,16 @@ earlier additive 0004 migration are retained for migration compatibility, not ex
 as accepted features; existing records are not dropped. The original CLI pipelines,
 offline evaluation scripts and existing budget/synchronization protections remain.
 
+## Later local upload processing addition
+
+The subsequent request to upload and retrieve within the app adds a bounded
+**Process locally** action under Documents. Start it with `pnpm dev:medical`, which
+runs the existing local parser alongside the API/frontend. Extraction and indexing
+stop for manual source review; publication is still explicit. This is the existing
+small-document handoff (10 MiB / 30 pages / 200 chunks), not the deferred durable
+browser ingestion runner. Larger-document CLI workflows below remain available.
+See [the follow-up behavior and limits](phase-5.md#studio-upload-to-retrieval-follow-up).
+
 ## Local setup
 
 Use the existing [local pipeline setup](phase-2-local.md), including cached models,
@@ -63,8 +73,8 @@ another frontend port. Credentials remain server-side. Patient storage is separa
 
 ## Local ingestion and evaluation handoff
 
-Registration does not start Python, ingestion, synchronization or publication.
-Run the established durable CLI explicitly:
+Registration alone does not start processing or publication. For small documents,
+use Process locally under Documents; for larger documents, run the durable CLI explicitly:
 
     pnpm knowledge:ingest ingest --offline --file /absolute/authorized.pdf --metadata /absolute/metadata.json --state /absolute/private-state
     pnpm knowledge:ingest status --state /absolute/private-state --job JOB_ID

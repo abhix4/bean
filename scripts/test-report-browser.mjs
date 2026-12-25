@@ -129,6 +129,7 @@ try {
   for (const test of selectedTests.length
     ? selectedTests
     : [
+        'tests/navigation-browser.mjs',
         'tests/browser.mjs',
         'tests/daily-chart-browser.mjs',
         'tests/agent-browser.mjs',

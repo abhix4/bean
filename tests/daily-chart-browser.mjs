@@ -1,3 +1,4 @@
+import { choosePicker } from './search-picker-browser.mjs';
 import assert from 'node:assert/strict';
 import { chromium, expect } from '@playwright/test';
 const browser = await chromium.launch({
@@ -61,18 +62,25 @@ try {
     assert.equal(response.status(), 201);
   }
   await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
-  await page.locator('nav').getByRole('button', { name: 'Records', exact: true }).click();
-  await page
-    .getByRole('combobox', { name: 'Filter records by period', exact: true })
-    .selectOption('All');
+  await page.locator('nav').getByRole('link', { name: 'Records', exact: true }).click();
+  await choosePicker(
+    page.getByRole('button', { name: 'Filter records by period', exact: true }),
+    'All',
+  );
   await page.getByText(/Daily recorded total/).waitFor();
   await expect(page.locator('.recharts-bar-rectangle')).toHaveCount(2);
   await page.getByRole('button', { name: 'Labs', exact: true }).click();
-  await page.getByLabel('Biomarker', { exact: true }).selectOption('Creatinine');
-  await page.getByLabel('Chart unit', { exact: true }).selectOption('mg/dL');
+  await page.getByRole('button', { name: 'Creatinine', exact: true }).click();
+  await choosePicker(
+    page.getByRole('button', { name: 'Chart unit', exact: true }),
+    'mg/dL',
+  );
   await page.getByText(/Latest reading each day/).waitFor();
   await expect(page.locator('.recharts-area-dot')).toHaveCount(2);
-  await page.getByLabel('Chart unit', { exact: true }).selectOption('umol/L');
+  await choosePicker(
+    page.getByRole('button', { name: 'Chart unit', exact: true }),
+    'umol/L',
+  );
   await expect(page.locator('.recharts-area-dot')).toHaveCount(1);
   await page.setViewportSize({ width: 320, height: 740 });
   assert.equal(

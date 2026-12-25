@@ -22,3 +22,14 @@ export function isReadResult(output: unknown) {
     return false;
   return value.kind !== 'medical' || value.saved !== true;
 }
+
+/** Keep citation markers in the stored response while presenting clean chat prose. */
+export function displayAssistantText(text: string) {
+  return text
+    .replace(/[ \t]*\[(?:K[1-5]\s*[,;]\s*)*K[1-5]\](?=\s|[.,:;!?)]|$)/gi, '')
+    .replace(
+      /\n\nReference provenance was checked; medical claim support has not been independently verified\.$/,
+      '',
+    )
+    .replace(/Open the Medical references cards/g, 'Open Sources');
+}

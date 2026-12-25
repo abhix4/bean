@@ -56,25 +56,25 @@
   background: white !important;
   border-top: 1px solid #e2e2e2 !important;
 }
-#root .kidney-app .kidney-nav button:not([data-bean='true']) {
+#root .kidney-app .kidney-nav a:not([data-bean='true']) {
   min-height: 56px !important;
   gap: 4px !important;
   font-size: 12px !important;
   font-weight: 500 !important;
   color: #5e5e5e !important;
 }
-#root .kidney-app .kidney-nav button[data-active='true'] {
+#root .kidney-app .kidney-nav a[data-active='true'] {
   color: #000 !important;
   font-weight: 600 !important;
 }
-#root .kidney-app .kidney-nav button > span {
+#root .kidney-app .kidney-nav a > span {
   padding: 0 !important;
   background: none !important;
 }
-#root .kidney-app .kidney-nav button > i {
+#root .kidney-app .kidney-nav a > i {
   display: none;
 }
-#root .kidney-app .kidney-nav button[data-bean='true'] {
+#root .kidney-app .kidney-nav a[data-bean='true'] {
   bottom: calc(84px + env(safe-area-inset-bottom)) !important;
   right: 20px !important;
   min-height: 48px !important;
@@ -148,15 +148,8 @@
   color: #5e5e5e;
   gap: 8px;
 }
-#root .exact-record-context select {
-  border: 0 !important;
-  border-radius: 999px !important;
-  background: #f3f3f3 !important;
-  min-height: 36px;
-  padding: 0 12px !important;
-  font-size: 12px !important;
-  width: 136px;
-  margin: 0;
+#root .exact-record-context > .search-picker {
+  flex: 0 1 156px;
 }
 #root .exact-parameters {
   margin: 12px 0 0 !important;
@@ -639,8 +632,16 @@
   height: calc(100dvh - 32px);
   background: white !important;
 }
+#root .kidney-app[data-screen='agent'] {
+  height: 100dvh;
+  overflow: clip;
+}
 #root .kidney-app[data-screen='agent'] .kidney-main {
-  padding: 12px 20px 0 !important;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 12px 20px max(10px, env(safe-area-inset-bottom)) !important;
 }
 #root .kidney-app[data-screen='agent'] .kidney-nav {
   display: none;
@@ -705,11 +706,6 @@
   display: block;
   text-align: left;
 }
-#root .kidney-app .kidney-main .kidney-chat-heading h1 {
-  font-size: 22px !important;
-  line-height: 26px !important;
-  letter-spacing: -0.4px !important;
-}
 #root .kidney-app .kidney-main .kidney-chat-empty h2 {
   font-size: 24px !important;
   line-height: 28px !important;
@@ -747,16 +743,6 @@
   background: black;
   font-size: 15px !important;
 }
-#root .kidney-app .kidney-main select,
-#root .kidney-log-overlay select {
-  appearance: none !important;
-  -webkit-appearance: none !important;
-  padding-right: 40px !important;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235e5e5e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
-  background-repeat: no-repeat !important;
-  background-position: right 14px center !important;
-  background-size: 12px 12px !important;
-}
 #root
   .bean-medicines-page
   > .bean-medicines-section-heading
@@ -764,11 +750,4 @@
   display: flex;
   align-items: center;
   margin: 0;
-}
-#root .bean-medicines-page > .bean-medicines-section-heading select {
-  width: auto;
-  max-width: 190px;
-  min-height: 32px;
-  padding: 0 36px 0 12px !important;
-  font-size: 12px !important;
 }

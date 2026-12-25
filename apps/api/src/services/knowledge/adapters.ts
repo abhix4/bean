@@ -26,7 +26,10 @@ export interface KnowledgeEnvironment {
   KNOWLEDGE_PARSER_TOKEN?: string;
   KNOWLEDGE_CLOUD_SYNC_ENABLED?: string;
 }
-export function knowledgeAdapters(env: KnowledgeEnvironment) {
+export function knowledgeAdapters(
+  env: KnowledgeEnvironment,
+  options: { signal?: AbortSignal; timeoutMs?: number } = {},
+) {
   if (!env.KNOWLEDGE_DB || !env.KNOWLEDGE_BUCKET)
     throw new AppError(
       503,
@@ -38,7 +41,7 @@ export function knowledgeAdapters(env: KnowledgeEnvironment) {
   let vectors: VectorStore;
   if (env.KNOWLEDGE_LOCAL_MODE === 'true') {
     const url = new URL(env.KNOWLEDGE_PARSER_URL || 'http://127.0.0.1:8791');
-    if (!['127.0.0.1', 'localhost'].includes(url.hostname) || !env.KNOWLEDGE_PARSER_TOKEN)
+    if (!['127.0.0.1', 'localhost'].includes(url.hostname))
       throw new AppError(
         503,
         'KNOWLEDGE_LOCAL_CONFIG',
@@ -48,6 +51,12 @@ export function knowledgeAdapters(env: KnowledgeEnvironment) {
       identity: localModelIdentity,
       dimensions: embeddingDimensions,
       async embed(texts) {
+        if (!env.KNOWLEDGE_PARSER_TOKEN)
+          throw new AppError(
+            503,
+            'KNOWLEDGE_LOCAL_CONFIG',
+            'Configure KNOWLEDGE_PARSER_TOKEN to match the local parser before searching or embedding documents.',
+          );
         const response = await fetch(new URL('/embed', url), {
           method: 'POST',
           headers: {
@@ -55,7 +64,10 @@ export function knowledgeAdapters(env: KnowledgeEnvironment) {
             Authorization: `Bearer ${env.KNOWLEDGE_PARSER_TOKEN}`,
           },
           body: JSON.stringify({ texts }),
-          signal: AbortSignal.timeout(120000),
+          signal: AbortSignal.any([
+            AbortSignal.timeout(options.timeoutMs ?? 120000),
+            ...(options.signal ? [options.signal] : []),
+          ]),
         });
         if (!response.ok)
           throw new EmbeddingError(

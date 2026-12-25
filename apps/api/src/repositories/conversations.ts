@@ -3,8 +3,12 @@ import { and, eq, desc, lt, ne, sql } from 'drizzle-orm';
 import type { UIMessage } from 'ai';
 import { agentRequests, conversations, messages } from '../db/schema';
 import { AppError, notFound } from '../utils/errors';
-import type { AgentMetadata, AgentStatus } from '../../../../packages/shared/src/agent';
-export type AgentMessage = UIMessage<AgentMetadata>;
+import type {
+  AgentDataParts,
+  AgentMetadata,
+  AgentStatus,
+} from '../../../../packages/shared/src/agent';
+export type AgentMessage = UIMessage<AgentMetadata, AgentDataParts>;
 function decode(row: typeof messages.$inferSelect): AgentMessage {
   let parts: AgentMessage['parts'];
   try {

@@ -29,11 +29,40 @@ export function handleError(error: Error, c: Context) {
       { error: { code: 'INVALID_JSON', message: 'Provide valid JSON.' } },
       400,
     );
+  const referenceId = crypto.randomUUID();
+  const type = [
+    'Error',
+    'TypeError',
+    'RangeError',
+    'ReferenceError',
+    'ZodError',
+    '$ZodError',
+  ].includes(error.name)
+    ? error.name
+    : 'Error';
+  const uploadStage = c.get('knowledgeUploadStage') as string | undefined;
+  const frame = error.stack
+    ?.split('\n')
+    .slice(1)
+    .map((line) => line.match(/\(([^()\s]+:\d+:\d+)\)/)?.[1])
+    .find(Boolean);
+  console.error(
+    JSON.stringify({
+      event: 'request_failed',
+      referenceId,
+      type,
+      route: c.req.routePath,
+      ...(uploadStage ? { stage: uploadStage } : {}),
+      ...(frame ? { frame } : {}),
+    }),
+  );
   return c.json(
     {
       error: {
         code: 'INTERNAL_ERROR',
         message: 'The request could not be completed. Please retry.',
+        referenceId,
+        ...(uploadStage ? { stage: uploadStage } : {}),
       },
     },
     500,

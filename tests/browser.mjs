@@ -1,3 +1,4 @@
+import { choosePicker } from './search-picker-browser.mjs';
 import { chromium } from '@playwright/test';
 const browser = await chromium.launch({
   headless: true,
@@ -17,7 +18,7 @@ await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
 await page.waitForTimeout(1200);
 await page.screenshot({ path: '/tmp/bean-home.png', fullPage: true });
 const nav = page.locator('[data-ui="bottom-nav"]');
-await nav.getByRole('button', { name: 'Records', exact: true }).click();
+await nav.getByRole('link', { name: 'Records', exact: true }).click();
 const recordSections = page.getByRole('group', { name: 'Record sections' });
 await page.locator('.exact-record-links > summary').click();
 await recordSections.getByRole('button', { name: 'Lab reports' }).click();
@@ -31,24 +32,24 @@ await page.getByRole('heading', { name: 'Logs', exact: true }).waitFor();
 await page
   .getByText('changes in how you feel and other health events', { exact: false })
   .waitFor();
-const logPeriod = page.getByRole('group', { name: 'Filter logs by period' });
-for (const period of ['Day', 'Week', 'Month', 'All']) {
-  const option = logPeriod.getByRole('button', { name: period, exact: true });
-  await option.click();
-  if ((await option.getAttribute('aria-pressed')) !== 'true')
-    throw Error(`${period} log filter was not selected`);
+const logPeriod = page.getByRole('button', { name: 'Filter logs by period' });
+for (const [value, label] of [
+  ['Day', 'Today'],
+  ['Week', 'Last 7 days'],
+  ['Month', 'Last 30 days'],
+  ['All', 'All time'],
+]) {
+  await choosePicker(logPeriod, value);
+  if ((await logPeriod.innerText()) !== label)
+    throw Error(`${value} log filter was not selected`);
 }
-await nav.getByRole('button', { name: 'Records', exact: true }).click();
+await nav.getByRole('link', { name: 'Records', exact: true }).click();
 await page.getByRole('button', { name: 'Vitals & symptoms', exact: true }).click();
 await page.getByRole('button', { name: 'Symptoms', exact: true }).click();
 await page.getByRole('heading', { name: 'Logs', exact: true }).waitFor();
-if (
-  (await logPeriod
-    .getByRole('button', { name: 'All', exact: true })
-    .getAttribute('aria-pressed')) !== 'true'
-)
+if ((await logPeriod.innerText()) !== 'All time')
   throw Error('Log period selection did not persist when switching tabs');
-await nav.getByRole('button', { name: 'Home', exact: true }).click();
+await nav.getByRole('link', { name: 'Home', exact: true }).click();
 const quickLog = page.getByRole('group', { name: 'Quick log' });
 if ((await quickLog.getByRole('button').count()) !== 4)
   throw Error('Quick log should not repeat the dedicated water action');
@@ -63,7 +64,7 @@ for (const name of ['Records', 'Medicines', 'Ask Bean', 'Profile', 'Home']) {
 await page.getByRole('button', { name: 'Log water', exact: true }).click();
 await page.getByRole('dialog').waitFor();
 await page.getByLabel('Close', { exact: true }).click();
-await page.locator('nav').getByRole('button', { name: 'Profile', exact: true }).click();
+await page.locator('nav').getByRole('link', { name: 'Profile', exact: true }).click();
 await page.locator('.stitch-profile-personal > summary').click();
 await page.getByLabel('Your name', { exact: true }).fill('Jordan Demo');
 await page.getByLabel('Time zone', { exact: true }).fill('Asia/Kolkata');
@@ -77,7 +78,7 @@ await page.getByRole('button', { name: 'Save my profile' }).click();
 await page.getByText('Your changes are saved.', { exact: true }).waitFor();
 await page.reload();
 await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
-await page.locator('nav').getByRole('button', { name: 'Profile', exact: true }).click();
+await page.locator('nav').getByRole('link', { name: 'Profile', exact: true }).click();
 await page.locator('.stitch-profile-personal > summary').click();
 if ((await page.getByLabel('Your name', { exact: true }).inputValue()) !== 'Jordan Demo')
   throw Error('Saved profile name did not reload');
@@ -111,10 +112,7 @@ for (const [name, heading] of [
   ['Medicines', 'Medicines'],
 ]) {
   if (name === 'Logs') {
-    await page
-      .locator('nav')
-      .getByRole('button', { name: 'Records', exact: true })
-      .click();
+    await page.locator('nav').getByRole('link', { name: 'Records', exact: true }).click();
     await page.getByRole('button', { name: 'Vitals & symptoms', exact: true }).click();
     await page.getByRole('button', { name: 'Symptoms', exact: true }).click();
   } else await page.locator('nav').getByRole('button', { name, exact: true }).click();
