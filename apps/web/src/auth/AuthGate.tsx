@@ -1,5 +1,4 @@
-import { BeanMascot } from '../ui/BeanMascot';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FirebaseError } from 'firebase/app';
 import {
   onAuthStateChanged,
@@ -9,6 +8,8 @@ import {
   type User,
 } from 'firebase/auth';
 import { Leaf, ArrowRight } from 'lucide-react';
+import beanIsometric from '../assets/Bean-Isometric.mp4';
+import beanIsometricPoster from '../assets/bean-isometric-poster.webp';
 import { auth } from './firebase';
 
 function friendlyError(error: unknown) {
@@ -35,31 +36,39 @@ function friendlyError(error: unknown) {
 }
 
 function WelcomeIllustration() {
-  const shape =
-    'M10,-88 C62,-88 88,-44 84,0 C80,46 58,90 8,88 C-34,86 -52,54 -40,26 C-30,4 -32,-12 -42,-30 C-56,-56 -32,-88 10,-88 Z';
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    const updatePlayback = () => {
+      if (motion.matches) {
+        video.pause();
+        return;
+      }
+      void video.play().catch(() => {
+        // The poster remains available if autoplay is blocked.
+      });
+    };
+
+    updatePlayback();
+    motion.addEventListener('change', updatePlayback);
+    return () => motion.removeEventListener('change', updatePlayback);
+  }, []);
+
   return (
-    <svg
-      className="stitch-auth-contours"
-      viewBox="0 0 390 844"
-      fill="none"
+    <video
+      ref={videoRef}
+      className="stitch-auth-video"
+      src={beanIsometric}
+      poster={beanIsometricPoster}
+      preload="none"
+      muted
+      playsInline
       aria-hidden="true"
-    >
-      <path d="M25 458 365 262M25 262 365 458" stroke="#ededed" />
-      <g transform="translate(195 360) rotate(-14) scale(1.18 .72)">
-        {[1.05, 1.42, 1.82, 2.24].map((scale, i) => (
-          <g
-            key={scale}
-            transform={'translate(' + -4 * i + ' ' + 14 * i + ') scale(' + scale + ')'}
-          >
-            <path
-              d={shape}
-              stroke={['#dcdcdc', '#e2e2e2', '#e9e9e9', '#f0f0f0'][i]}
-              strokeWidth="1.1"
-            />
-          </g>
-        ))}
-      </g>
-    </svg>
+    />
   );
 }
 
@@ -97,11 +106,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   kidney-app kidney-auth max-w-[430px] [margin:auto] relative overflow-x-clip w-full
 `}
     >
-      <WelcomeIllustration />
       <div className="stitch-auth-identity">
-        <span className="stitch-auth-mascot">
-          <BeanMascot size={56} />
-        </span>
+        <WelcomeIllustration />
         <h1>Bean</h1>
         <p>Calm kidney care, all in one.</p>
       </div>
@@ -201,7 +207,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     </div>
   );
 }
-export function SignOutButton() {
+export function SignOutButton({ showEmail = true }: { showEmail?: boolean } = {}) {
   const [error, setError] = useState('');
   if (!auth?.currentUser) return null;
   return (
@@ -211,7 +217,7 @@ export function SignOutButton() {
   [&_span]:text-[length:var(--type-label)] [&_span]:text-[#7b8975] [&_span]:[overflow-wrap:anywhere]
 `}
     >
-      <span>{auth.currentUser.email}</span>
+      {showEmail && <span>{auth.currentUser.email}</span>}
       <button
         className={`
   cursor-pointer touch-manipulation outline-offset-4 disabled:opacity-[0.45]

@@ -11,6 +11,12 @@ describe('profile defaults', () => {
       dateOfBirth: null,
       medicalHistory: '',
       prescribedFluidTargetMl: null,
+      age: null,
+      gender: null,
+      ckdStage: null,
+      country: null,
+      dailyLabMarkers: null,
+      onboardingCompletedAt: null,
     });
     expect(profileDefaults({ name: 'Friend' }, identity, 'UTC').name).toBe('Sam Taylor');
   });
@@ -22,6 +28,12 @@ describe('profile defaults', () => {
       dateOfBirth: '1990-01-02',
       medicalHistory: 'Saved context',
       prescribedFluidTargetMl: 1500,
+      age: 37,
+      gender: 'non-binary' as const,
+      ckdStage: 'unsure' as const,
+      country: 'India',
+      dailyLabMarkers: ['Creatinine'],
+      onboardingCompletedAt: '2026-12-25T00:00:00Z',
     };
     expect(profileDefaults(saved, identity, 'Asia/Kolkata')).toEqual(saved);
   });

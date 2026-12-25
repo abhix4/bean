@@ -52,7 +52,7 @@ export function ReportsPage({
   search: string;
   onReportChange: (id: string | null) => void;
   onChanged: () => void;
-  onLabRecord: (id: string) => void;
+  onLabRecord: (id: string, reportDate?: string | null) => void;
 }) {
   const reportId = new URLSearchParams(search).get('report');
   const validReportId =

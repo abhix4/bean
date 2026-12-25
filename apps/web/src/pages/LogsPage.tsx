@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react';
 import type { HealthRecord } from '../../../../packages/shared/src';
 import { type Period, PeriodFilter } from '../features/records/PeriodFilter';
 import { RecordList } from '../features/records/RecordList';
+import { recordDateRange } from '../features/records/record-dates';
 
 export function LogsPage({
   rows,
@@ -56,7 +57,8 @@ export function LogsPage({
         key="logs"
         rows={rows}
         kind="logs"
-        period={logPeriod}
+        dateRange={logPeriod === 'All' ? null : recordDateRange(logPeriod, timezone)}
+        onShowAll={() => setLogPeriod('All')}
         zone={timezone}
         loading={loading}
         edit={onLog}

@@ -102,9 +102,18 @@ export const schemas = {
     })
     .strict(),
 };
+export const profileGenders = [
+  'woman',
+  'man',
+  'non-binary',
+  'another',
+  'prefer-not-to-say',
+] as const;
+export const ckdStages = ['1', '2', '3', '3a', '3b', '4', '5', 'unsure', 'none'] as const;
+
 export const profileSchema = z
   .object({
-    name: z.string().min(1).max(80),
+    name: z.string().trim().min(1).max(80),
     timezone: z.string().refine((v) => {
       try {
         new Intl.DateTimeFormat('en', { timeZone: v });
@@ -117,9 +126,38 @@ export const profileSchema = z
     medicalHistory: z.string().max(4000),
     preferredLanguage: z.string().min(1).max(60),
     prescribedFluidTargetMl: z.number().positive().finite().nullable(),
+    age: z.number().int().min(0).max(130).nullable(),
+    gender: z.enum(profileGenders).nullable(),
+    ckdStage: z.enum(ckdStages).nullable(),
+    country: z.string().trim().min(1).max(80).nullable(),
+    dailyLabMarkers: z
+      .array(biomarkerSchema)
+      .max(400)
+      .transform((markers) =>
+        markers.filter(
+          (marker, index) =>
+            markers.findIndex((name) => name.toLowerCase() === marker.toLowerCase()) ===
+            index,
+        ),
+      )
+      .nullable(),
   })
   .strict();
-export type Profile = z.infer<typeof profileSchema>;
+export type Profile = z.infer<typeof profileSchema> & {
+  onboardingCompletedAt: string | null;
+};
+export const onboardingSchema = profileSchema
+  .pick({
+    name: true,
+    timezone: true,
+    age: true,
+    gender: true,
+    ckdStage: true,
+    country: true,
+    dailyLabMarkers: true,
+  })
+  .extend({ dailyLabMarkers: profileSchema.shape.dailyLabMarkers.unwrap() });
+export type OnboardingDetails = z.infer<typeof onboardingSchema>;
 export type HealthRecord = {
   id: string;
   userId: string;

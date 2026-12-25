@@ -27,8 +27,17 @@ describe('health logs migration', () => {
         .sort())
         await migrate(db, file);
       const user = crypto.randomUUID();
-      await repository(db, user).ensureProfile('Synthetic migration user', 'UTC');
       const at = '2026-12-22T08:00:00.000Z';
+      await db.batch([
+        db
+          .prepare(
+            'INSERT INTO users (id,name,timezone,created_at,updated_at) VALUES (?,?,?,?,?)',
+          )
+          .bind(user, 'Synthetic migration user', 'UTC', at, at),
+        db
+          .prepare('INSERT INTO health_profiles (id,user_id,updated_at) VALUES (?,?,?)')
+          .bind(user, user, at),
+      ]);
       await db
         .prepare(
           'INSERT INTO symptom_logs (id,user_id,symptom,severity,body_location,duration,notes,measured_at,created_at,idempotency_key) VALUES (?,?,?,?,?,?,?,?,?,?)',
@@ -53,7 +62,13 @@ describe('health logs migration', () => {
         .bind('optional-entry', user, 'Dehydration', at, at, 'optional-key')
         .run();
       await migrate(db, renameMigration);
+      await migrate(db, '0009_profile_onboarding.sql');
       const health = healthService(repository(db, user));
+      expect(await health.profile()).toMatchObject({
+        name: 'Synthetic migration user',
+        dailyLabMarkers: null,
+        onboardingCompletedAt: at,
+      });
       expect(await health.forKind('logs').get('old-entry')).toMatchObject({
         id: 'old-entry',
         userId: user,

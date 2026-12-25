@@ -64,6 +64,13 @@
       "when": 1797882288299,
       "tag": "0008_rename_symptoms_to_logs",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798218732816,
+      "tag": "0009_profile_onboarding",
+      "breakpoints": true
     }
   ]
 }

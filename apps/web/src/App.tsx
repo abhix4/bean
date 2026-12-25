@@ -2,14 +2,20 @@ import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import {
   kinds,
+  dateKey,
   type Kind,
   type HealthRecord,
   type Profile,
 } from '../../../packages/shared/src';
-import { auth, conversationStorageKey } from './auth/firebase';
+import { auth, conversationStorageKey, geminiConsentStorageKey } from './auth/firebase';
 import { HomeScreen } from './features/home/HomeScreen';
 import { profileDefaults } from './features/profile/defaults';
 import type { Period } from './features/records/PeriodFilter';
+import {
+  recordDateRange,
+  type DateRange,
+  type RecordPeriod,
+} from './features/records/record-dates';
 import { api, allRecords } from './features/records/client';
 import { LogModal } from './features/records/LogModal';
 import { AskBeanPage } from './pages/AskBeanPage';
@@ -57,7 +63,8 @@ export function App() {
     [modal, setModal] = useState<Kind | null>(null),
     [edit, setEdit] = useState<HealthRecord | null>(null),
     [category, setCategory] = useState<Kind>('fluids'),
-    [period, setPeriod] = useState<Period>('Month'),
+    [period, setPeriod] = useState<RecordPeriod>('Week'),
+    [customRange, setCustomRange] = useState<DateRange | null>(null),
     [logPeriod, setLogPeriod] = useState<Period>('Week'),
     [toast, setToast] = useState('');
 
@@ -156,13 +163,13 @@ export function App() {
             onLog={open}
             onBean={medicalProps.onAskBean}
             onMedicines={() => navigate(paths.medicines)}
-            onRecords={(kind) => {
+            onRecords={(kind, marker) => {
               if (kind === 'logs') {
                 navigate(paths.logs);
                 return;
               }
               if (kind) setCategory(kind);
-              if (kind === 'labs') setPeriod('All');
+              if (kind === 'labs') setLabMarker(marker ?? '');
               backToRecords();
             }}
           />
@@ -176,9 +183,22 @@ export function App() {
             onReportChange={showReport}
             onChanged={medicalProps.onChanged}
             onBack={backToRecords}
-            onLabRecord={(id) => {
+            onLabRecord={(id, reportDate) => {
+              const record = rows.labs.find((row) => row.id === id);
+              const date = record?.measuredAt ?? reportDate;
+              if (date) {
+                const day = date.length === 10 ? date : dateKey(date, profile.timezone);
+                const range =
+                  period === 'Custom'
+                    ? customRange
+                    : recordDateRange(period, profile.timezone);
+                if (!range?.from || !range.to || day < range.from || day > range.to) {
+                  setCustomRange({ from: day, to: day });
+                  setPeriod('Custom');
+                }
+              }
               setCategory('labs');
-              setPeriod('All');
+              setLabMarker('');
               setHighlightedLab(id);
               setRecordView('history');
               backToRecords();
@@ -194,9 +214,12 @@ export function App() {
             setCategory={setCategory}
             period={period}
             setPeriod={setPeriod}
+            customRange={customRange}
+            setCustomRange={setCustomRange}
             recordView={recordView}
             setRecordView={setRecordView}
             labMarker={labMarker}
+            trackedLabMarkers={profile.dailyLabMarkers}
             setLabMarker={setLabMarker}
             highlightedLab={highlightedLab}
             onLog={open}
@@ -237,7 +260,6 @@ export function App() {
                 body: JSON.stringify(next),
               });
               setProfile(userProfileDefaults(saved));
-              setToast('Your profile is saved');
             }}
             onDelete={async () => {
               if (
@@ -249,6 +271,7 @@ export function App() {
               try {
                 await api('profile', { method: 'DELETE' });
                 localStorage.removeItem(conversationStorageKey());
+                localStorage.removeItem(geminiConsentStorageKey());
                 localStorage.removeItem('kanso-conversation');
                 window.location.reload();
               } catch (error) {

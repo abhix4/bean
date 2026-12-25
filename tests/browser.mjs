@@ -65,12 +65,15 @@ await page.getByRole('button', { name: 'Log water', exact: true }).click();
 await page.getByRole('dialog').waitFor();
 await page.getByLabel('Close', { exact: true }).click();
 await page.locator('nav').getByRole('link', { name: 'Profile', exact: true }).click();
-await page.locator('.stitch-profile-personal > summary').click();
+await page.locator('summary').filter({ hasText: 'Personal details' }).click();
 await page.getByLabel('Your name', { exact: true }).fill('Jordan Demo');
+await page.locator('summary').filter({ hasText: 'Language and region' }).click();
 await page.getByLabel('Time zone', { exact: true }).fill('Asia/Kolkata');
+await page.locator('summary').filter({ hasText: 'Kidney health' }).click();
 await page
   .getByLabel(/Kidney health history/)
   .fill('Synthetic background for profile regression');
+await page.locator('summary').filter({ hasText: 'Tracking preferences' }).click();
 await page
   .getByLabel('Clinician-prescribed fluid target (ml)', { exact: true })
   .fill('1500');
@@ -79,7 +82,7 @@ await page.getByText('Your changes are saved.', { exact: true }).waitFor();
 await page.reload();
 await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
 await page.locator('nav').getByRole('link', { name: 'Profile', exact: true }).click();
-await page.locator('.stitch-profile-personal > summary').click();
+await page.locator('summary').filter({ hasText: 'Personal details' }).click();
 if ((await page.getByLabel('Your name', { exact: true }).inputValue()) !== 'Jordan Demo')
   throw Error('Saved profile name did not reload');
 if ((await page.getByLabel('Time zone', { exact: true }).inputValue()) !== 'Asia/Kolkata')
@@ -95,8 +98,8 @@ if (
     .inputValue()) !== '1500'
 )
   throw Error('Saved fluid target did not reload');
-if (!(await page.getByRole('button', { name: 'Save my profile' }).count()))
-  throw Error('Profile should retain its primary save action');
+if (await page.getByRole('button', { name: 'Save my profile' }).count())
+  throw Error('Profile should hide Save when there are no changes');
 await page.screenshot({ path: '/tmp/bean-profile.png', fullPage: true });
 await page.setViewportSize({ width: 320, height: 740 });
 await page.locator('summary').filter({ hasText: 'Privacy & data' }).click();

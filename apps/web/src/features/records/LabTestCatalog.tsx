@@ -10,9 +10,11 @@ const options = labResultCatalog.map(({ name, category }) => ({
 export function LabTestCatalog({
   value,
   onSelect,
+  emptyMessage = 'No matching tests. You can type a custom name in Lab marker.',
 }: {
-  value: string;
+  value?: string;
   onSelect: (name: string) => void;
+  emptyMessage?: string;
 }) {
   return (
     <SearchPicker
@@ -23,7 +25,7 @@ export function LabTestCatalog({
       searchable
       searchLabel="Search lab tests"
       searchPlaceholder="Search by test or category"
-      emptyMessage="No matching tests. You can type a custom name in Lab marker."
+      emptyMessage={emptyMessage}
       showCount
     />
   );

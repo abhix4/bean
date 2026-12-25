@@ -19,5 +19,11 @@ export function profileDefaults(
     dateOfBirth: saved?.dateOfBirth ?? null,
     medicalHistory: saved?.medicalHistory ?? '',
     prescribedFluidTargetMl: saved?.prescribedFluidTargetMl ?? null,
+    age: saved?.age ?? null,
+    gender: saved?.gender ?? null,
+    ckdStage: saved?.ckdStage ?? null,
+    country: saved?.country ?? null,
+    dailyLabMarkers: saved?.dailyLabMarkers ?? null,
+    onboardingCompletedAt: saved?.onboardingCompletedAt ?? null,
   };
 }

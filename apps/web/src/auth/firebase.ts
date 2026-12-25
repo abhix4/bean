@@ -20,6 +20,6 @@ export function conversationStorageKey() {
   return `bean-conversation:${auth?.currentUser?.uid ?? 'demo'}`;
 }
 
-export function geminiConsentStorageKey() {
-  return `bean-gemini-consent:${auth?.currentUser?.uid ?? 'demo'}`;
+export function geminiConsentStorageKey(userId = auth?.currentUser?.uid ?? 'demo') {
+  return `bean-gemini-consent:${userId}`;
 }

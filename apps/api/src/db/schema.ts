@@ -7,6 +7,7 @@ import {
   index,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
+import type { Profile } from '../../../../packages/shared/src';
 export const users = sqliteTable('users', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
@@ -27,6 +28,12 @@ export const healthProfiles = sqliteTable('health_profiles', {
   medicalHistory: text('medical_history').notNull().default(''),
   preferredLanguage: text('preferred_language').notNull().default('English'),
   prescribedFluidTargetMl: integer('prescribed_fluid_target_ml'),
+  age: integer('age'),
+  gender: text('gender').$type<Profile['gender']>(),
+  ckdStage: text('ckd_stage').$type<Profile['ckdStage']>(),
+  country: text('country'),
+  dailyLabMarkers: text('daily_lab_markers', { mode: 'json' }).$type<string[]>(),
+  onboardingCompletedAt: text('onboarding_completed_at'),
   updatedAt: text('updated_at').notNull(),
 });
 export const fluidLogs = sqliteTable(

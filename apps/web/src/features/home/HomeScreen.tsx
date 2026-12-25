@@ -45,7 +45,7 @@ export function HomeScreen({
   rows: Record<Kind, HealthRecord[]>;
   loading: boolean;
   onLog: (kind: Kind) => void;
-  onRecords: (kind?: Kind) => void;
+  onRecords: (kind?: Kind, marker?: string) => void;
   onMedicines: () => void;
   onBean: () => void;
 }) {
@@ -60,6 +60,10 @@ export function HomeScreen({
   const percentage = target ? Math.round((water / target) * 100) : null;
   const bp = rows['blood-pressure'][0];
   const lab = rows.labs.find((r) => r.marker === 'Creatinine') || rows.labs[0];
+  const labCards = profile.dailyLabMarkers?.map((marker) => ({
+    marker,
+    reading: rows.labs.find((row) => row.marker?.toLowerCase() === marker.toLowerCase()),
+  }));
   const knownOutput = urine.filter((r) => r.volumeMl != null);
   const recent = kinds
     .flatMap((kind) => rows[kind].map((row) => ({ ...row, kind })))
@@ -237,17 +241,48 @@ export function HomeScreen({
           </strong>
           <small>{logs[0]?.description || 'Keep a note of how you feel'}</small>
         </button>
-        <button
-          className="stitch-marker"
-          aria-label="View lab results"
-          onClick={() => onRecords('labs')}
-        >
-          <span>
-            {lab?.marker || 'Lab results'} <FlaskConical size={15} />
-          </span>
-          <strong>{lab?.value ?? '—'}</strong>
-          <small>{lab ? lab.unit || 'Unit not recorded' : 'No results saved yet'}</small>
-        </button>
+        {labCards ? (
+          labCards.map(({ marker, reading }) => (
+            <button
+              key={marker}
+              type="button"
+              className="stitch-marker"
+              aria-label={`View ${marker} results`}
+              onClick={() => onRecords('labs', marker)}
+            >
+              <span>
+                {marker} <FlaskConical size={15} className="shrink-0" />
+              </span>
+              <strong>{reading?.value ?? '—'}</strong>
+              <small>
+                {reading
+                  ? [
+                      reading.unit || 'Unit not recorded',
+                      new Date(reading.measuredAt).toLocaleDateString([], {
+                        month: 'short',
+                        day: 'numeric',
+                        timeZone: profile.timezone,
+                      }),
+                    ].join(' · ')
+                  : 'No results saved yet'}
+              </small>
+            </button>
+          ))
+        ) : (
+          <button
+            className="stitch-marker"
+            aria-label="View lab results"
+            onClick={() => onRecords('labs')}
+          >
+            <span>
+              {lab?.marker || 'Lab results'} <FlaskConical size={15} />
+            </span>
+            <strong>{lab?.value ?? '—'}</strong>
+            <small>
+              {lab ? lab.unit || 'Unit not recorded' : 'No results saved yet'}
+            </small>
+          </button>
+        )}
       </section>
       <button className="stitch-bean-note" onClick={onBean}>
         <span className="stitch-mascot-disc">

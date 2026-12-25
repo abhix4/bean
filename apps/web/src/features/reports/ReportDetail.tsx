@@ -21,7 +21,7 @@ export function ReportDetail({
   id: string;
   back: () => void;
   onRecordsChanged: () => void;
-  onLabRecord: (id: string) => void;
+  onLabRecord: (id: string, reportDate?: string | null) => void;
 }) {
   const [report, setReport] = useState<ReportDto | null>(null),
     [items, setItems] = useState<ExtractionDto[]>([]),
@@ -403,7 +403,10 @@ export function ReportDetail({
                       source={() => void viewOriginal(item.effective.sourcePage || 1)}
                       viewLab={() =>
                         item.confirmedLabResultId &&
-                        onLabRecord(item.confirmedLabResultId)
+                        onLabRecord(
+                          item.confirmedLabResultId,
+                          item.effective.measurementDate,
+                        )
                       }
                       save={async (body) => {
                         await action(async () => {

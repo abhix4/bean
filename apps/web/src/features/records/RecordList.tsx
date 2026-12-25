@@ -17,6 +17,7 @@ import {
   type HealthRecord,
 } from '../../../../../packages/shared/src';
 import { labels } from './labels';
+import { dateRangeLength, type DateRange } from './record-dates';
 
 const display = (r: HealthRecord) =>
   r.description !== undefined
@@ -69,7 +70,7 @@ function ChartAxisTick({
 export function RecordList({
   rows,
   kind,
-  period,
+  dateRange,
   view = 'both',
   marker = '',
   onMarkerChange = () => {},
@@ -84,7 +85,7 @@ export function RecordList({
   rows: HealthRecord[];
   view?: 'analytics' | 'history' | 'both';
   kind: Kind;
-  period: string;
+  dateRange: DateRange | null;
   marker?: string;
   onMarkerChange?: (marker: string) => void;
   edit: (r: HealthRecord) => void;
@@ -109,16 +110,12 @@ export function RecordList({
         Loading your records…
       </p>
     );
-  const days =
-    period === 'Day' ? 1 : period === 'Week' ? 7 : period === 'Month' ? 30 : Infinity;
-  const filtered = rows.filter(
-    (r) =>
-      (kind !== 'labs' || !marker || r.marker === marker) &&
-      (period === 'All' ||
-        (dateKey(r.measuredAt, zone) >=
-          dateKey(new Date(Date.now() - (days - 1) * 86400000).toISOString(), zone) &&
-          dateKey(r.measuredAt, zone) <= dateKey(new Date().toISOString(), zone))),
-  );
+  const filtered = rows.filter((record) => {
+    if (kind === 'labs' && marker && record.marker !== marker) return false;
+    if (!dateRange) return true;
+    const day = dateKey(record.measuredAt, zone);
+    return day >= dateRange.from && day <= dateRange.to;
+  });
   const chartRows = kind === 'logs' || (kind === 'labs' && !marker) ? [] : filtered;
   const units = [...new Set(chartRows.map((r) => r.unit ?? ''))];
   const unit = units.includes(selectedUnit) ? selectedUnit : units[0];
@@ -133,18 +130,9 @@ export function RecordList({
           kind,
           zone,
         );
-  const today = dateKey(new Date().toISOString(), zone);
-  const rangeStart =
-    period === 'Day'
-      ? today
-      : period === 'Week'
-        ? dateKey(new Date(Date.now() - 6 * 86400000).toISOString(), zone)
-        : period === 'Month'
-          ? dateKey(new Date(Date.now() - 29 * 86400000).toISOString(), zone)
-          : null;
   const chart =
-    recordedChart.length && rangeStart
-      ? fillDailyChart(recordedChart, rangeStart, today)
+    recordedChart.length && dateRange && dateRangeLength(dateRange) <= 90
+      ? fillDailyChart(recordedChart, dateRange.from, dateRange.to)
       : recordedChart;
   const chartTicks = chart.length
     ? [
@@ -345,12 +333,14 @@ export function RecordList({
           </h3>
           {rows.length ? (
             <>
-              <button
-                className="mt-[12px] cursor-pointer rounded-[8px] border border-[#dce5d5] px-[12px] py-[9px] text-[length:var(--type-label)] text-[#607756]"
-                onClick={() => onShowAll?.()}
-              >
-                Show all dates
-              </button>
+              {onShowAll && (
+                <button
+                  className="mt-[12px] cursor-pointer rounded-[8px] border border-[#dce5d5] px-[12px] py-[9px] text-[length:var(--type-label)] text-[#607756]"
+                  onClick={onShowAll}
+                >
+                  Show all dates
+                </button>
+              )}
               {kind === 'labs' && marker && (
                 <button
                   className="mt-[12px] ml-[8px] cursor-pointer rounded-[8px] border border-[#dce5d5] px-[12px] py-[9px] text-[length:var(--type-label)] text-[#607756]"

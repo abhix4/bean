@@ -1,4 +1,5 @@
 import { SearchSelect } from '../../ui/SearchPicker';
+import type { RecordPeriod } from './record-dates';
 
 const periods = [
   { value: 'Day', label: 'Today' },
@@ -24,6 +25,28 @@ export function PeriodFilter({
       value={value}
       onChange={(period) => onChange(period as Period)}
       options={periods}
+    />
+  );
+}
+
+export function RecordPeriodFilter({
+  value,
+  onChange,
+}: {
+  value: RecordPeriod;
+  onChange: (period: RecordPeriod) => void;
+}) {
+  return (
+    <SearchSelect
+      label="Filter records by period"
+      value={value}
+      onChange={(period) => onChange(period as RecordPeriod)}
+      options={[
+        { value: 'Week', label: '7 days' },
+        { value: 'Month', label: '30 days' },
+        { value: 'Quarter', label: '90 days' },
+        { value: 'Custom', label: 'Custom' },
+      ]}
     />
   );
 }

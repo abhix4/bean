@@ -6,11 +6,27 @@ import './stitch-theme.css';
 import './stitch-exact.css';
 import './ui/search-picker.css';
 import { AuthGate } from './auth/AuthGate';
+import { auth } from './auth/firebase';
+import { OnboardingGate } from './features/onboarding/OnboardingGate';
 import { App } from './App';
 import { pathname, paths } from './pages/navigation';
 
+function MainApp() {
+  if (pathname() === paths.knowledge) return <KnowledgeStudio />;
+  const user = auth?.currentUser;
+  return user ? (
+    <OnboardingGate identity={user}>
+      <App />
+    </OnboardingGate>
+  ) : (
+    <App />
+  );
+}
+
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <AuthGate>{pathname() === paths.knowledge ? <KnowledgeStudio /> : <App />}</AuthGate>
+    <AuthGate>
+      <MainApp />
+    </AuthGate>
   </React.StrictMode>,
 );

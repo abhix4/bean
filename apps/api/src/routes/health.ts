@@ -16,6 +16,9 @@ healthRoutes.get('/profile', async (c) =>
 healthRoutes.patch('/profile', async (c) =>
   c.json({ data: await service(c).profiles.update(await c.req.json()) }),
 );
+healthRoutes.post('/profile/onboarding', async (c) =>
+  c.json({ data: await service(c).profiles.completeOnboarding(await c.req.json()) }),
+);
 healthRoutes.delete('/profile', async (c) => {
   await reportService(c.env, c.get('userId')).deleteAccount();
   return c.json({ data: { deleted: true } });

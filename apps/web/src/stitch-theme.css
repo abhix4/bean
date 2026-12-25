@@ -823,44 +823,32 @@ body {
   color: var(--muted);
 }
 /* Sign-in keeps the existing Firebase handler and explicit synthetic demo. */
-.kidney-app.kidney-auth {
+#root .kidney-app.kidney-auth {
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
   padding: 24px 20px 20px;
-  background: var(--surface) !important;
+  background: #fdfaf4 !important;
   box-shadow: none;
-  isolation: isolate;
-}
-.stitch-auth-contours {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: -1;
-  opacity: 0.85;
 }
 .stitch-auth-identity {
   display: flex;
   flex: 1;
-  min-height: 400px;
+  min-width: 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding-top: 30px;
-  padding-bottom: 60px;
+  padding-bottom: 36px;
 }
-.stitch-auth-mascot {
-  display: grid;
-  place-items: center;
-  width: 80px;
-  height: 80px;
-  border: 1px solid var(--outline);
-  border-radius: 50%;
-  background: white;
-  box-shadow: 0 1px 2px #00000008;
+.stitch-auth-video {
+  display: block;
+  width: calc(100% + 40px);
+  max-width: none;
+  aspect-ratio: 1.18;
+  object-fit: cover;
+  object-position: center top;
+  pointer-events: none;
 }
 .kidney-app.kidney-auth .stitch-auth-identity h1 {
   margin: 0;

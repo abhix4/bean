@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   schemas,
   profileSchema,
+  onboardingSchema,
   resourceId,
   historyQuery,
   dateKey,
@@ -328,18 +329,11 @@ export function profileService(repo: Repository) {
         .strict()
         .refine((v) => Object.keys(v).length > 0, 'Provide at least one field')
         .parse(input);
-      const current = await repo.profile();
-      const merged = profileSchema.parse(
-        Object.fromEntries(
-          Object.keys(profileSchema.shape).map((k) => [
-            k,
-            Object.hasOwn(patch, k)
-              ? patch[k as keyof typeof patch]
-              : current[k as keyof typeof current],
-          ]),
-        ),
-      );
-      await repo.saveProfile(merged);
+      await repo.saveProfile(patch);
+      return repo.profile();
+    },
+    async completeOnboarding(input: unknown) {
+      await repo.completeOnboarding(onboardingSchema.parse(input));
       return repo.profile();
     },
     remove: () => repo.removeProfile(),

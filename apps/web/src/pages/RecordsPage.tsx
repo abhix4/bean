@@ -1,8 +1,15 @@
 import { Plus } from 'lucide-react';
 import { markers, type Kind, type HealthRecord } from '../../../../packages/shared/src';
-import { PeriodFilter, type Period } from '../features/records/PeriodFilter';
+import { RecordPeriodFilter } from '../features/records/PeriodFilter';
 import { labels } from '../features/records/labels';
 import { RecordList } from '../features/records/RecordList';
+import {
+  dateRangeLength,
+  recordedDateRange,
+  recordDateRange,
+  type DateRange,
+  type RecordPeriod,
+} from '../features/records/record-dates';
 
 export function RecordsPage({
   rows,
@@ -12,9 +19,12 @@ export function RecordsPage({
   setCategory,
   period,
   setPeriod,
+  customRange,
+  setCustomRange,
   recordView,
   setRecordView,
   labMarker,
+  trackedLabMarkers,
   setLabMarker,
   highlightedLab,
   onLog,
@@ -27,11 +37,14 @@ export function RecordsPage({
   timezone: string;
   category: Kind;
   setCategory: (kind: Kind) => void;
-  period: Period;
-  setPeriod: (period: Period) => void;
+  period: RecordPeriod;
+  setPeriod: (period: RecordPeriod) => void;
+  customRange: DateRange | null;
+  setCustomRange: (range: DateRange) => void;
   recordView: 'analytics' | 'history';
   setRecordView: (view: 'analytics' | 'history') => void;
   labMarker: string;
+  trackedLabMarkers: string[] | null;
   setLabMarker: (marker: string) => void;
   highlightedLab: string | null;
   onLog: (kind: Kind, record?: HealthRecord) => void;
@@ -45,9 +58,20 @@ export function RecordsPage({
         .map((record) => record.marker)
         .filter((marker): marker is string => !!marker),
       ...markers,
+      ...(trackedLabMarkers ?? []),
     ]),
   ];
   const labMarkerValue = labMarkerOptions.includes(labMarker) ? labMarker : '';
+  const range =
+    period === 'Custom'
+      ? (customRange ?? recordDateRange('Week', timezone))
+      : recordDateRange(period, timezone);
+  const rangeError =
+    !range.from || !range.to
+      ? 'Choose a start and end date.'
+      : !(dateRangeLength(range) > 0)
+        ? 'The end date must be on or after the start date.'
+        : '';
 
   return (
     <div className="exact-records">
@@ -86,10 +110,7 @@ export function RecordsPage({
                   ? category === 'fluids' || category === 'urine'
                   : category === value
               }
-              onClick={() => {
-                setCategory(value);
-                if (value === 'labs') setPeriod('All');
-              }}
+              onClick={() => setCategory(value)}
             >
               {text}
             </button>
@@ -105,12 +126,41 @@ export function RecordsPage({
               : 'Fluids & output'}{' '}
           · {rows[category].length} entries
         </span>
-        <PeriodFilter
-          label="Filter records by period"
+        <RecordPeriodFilter
           value={period}
-          onChange={setPeriod}
+          onChange={(next) => {
+            if (next === 'Custom' && !customRange) setCustomRange(range);
+            setPeriod(next);
+          }}
         />
       </div>
+      {period === 'Custom' && (
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <label className="min-w-0">
+            Start date
+            <input
+              className="block w-full min-w-0 p-2"
+              type="date"
+              value={range.from}
+              onChange={(event) => setCustomRange({ ...range, from: event.target.value })}
+            />
+          </label>
+          <label className="min-w-0">
+            End date
+            <input
+              className="block w-full min-w-0 p-2"
+              type="date"
+              value={range.to}
+              onChange={(event) => setCustomRange({ ...range, to: event.target.value })}
+            />
+          </label>
+          {rangeError && (
+            <p className="col-span-2" role="status">
+              {rangeError}
+            </p>
+          )}
+        </div>
+      )}
       <div
         className="bean-measurement-types exact-parameters"
         aria-label={category === 'labs' ? 'Biomarker' : 'Measurement types'}
@@ -151,22 +201,30 @@ export function RecordsPage({
               );
             })}
       </div>
-      <RecordList
-        view={recordView}
-        key={category}
-        marker={labMarkerValue}
-        onMarkerChange={setLabMarker}
-        onShowAll={() => setPeriod('All')}
-        rows={rows[category]}
-        highlightedId={highlightedLab}
-        onOpenReport={onOpenReport}
-        loading={loading}
-        kind={category}
-        period={period}
-        zone={timezone}
-        edit={(record) => onLog(category, record)}
-        remove={onRemove}
-      />
+      {!rangeError && (
+        <RecordList
+          view={recordView}
+          key={category}
+          marker={labMarkerValue}
+          onMarkerChange={setLabMarker}
+          onShowAll={() => {
+            const recorded = recordedDateRange(rows[category], timezone);
+            if (recorded) {
+              setCustomRange(recorded);
+              setPeriod('Custom');
+            }
+          }}
+          rows={rows[category]}
+          highlightedId={highlightedLab}
+          onOpenReport={onOpenReport}
+          loading={loading}
+          kind={category}
+          dateRange={range}
+          zone={timezone}
+          edit={(record) => onLog(category, record)}
+          remove={onRemove}
+        />
+      )}
     </div>
   );
 }

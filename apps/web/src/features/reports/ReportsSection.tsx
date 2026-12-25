@@ -16,7 +16,7 @@ export function ReportsSection({
   reportId: string | null;
   onReportChange: (id: string | null) => void;
   onRecordsChanged: () => void;
-  onLabRecord: (id: string) => void;
+  onLabRecord: (id: string, reportDate?: string | null) => void;
 }) {
   const [reports, setReports] = useState<ReportDto[]>([]),
     [error, setError] = useState(''),

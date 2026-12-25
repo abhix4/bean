@@ -8,7 +8,7 @@ import { healthService, measurementWarnings } from '../src/services/health';
 import { healthRoutes, type HealthEnv } from '../src/routes/health';
 import { handleError } from '../src/utils/http';
 import { calendarRange } from '../src/utils/dates';
-import { kinds, schemas } from '../../../packages/shared/src';
+import { kinds, schemas, type Profile } from '../../../packages/shared/src';
 let mf: Miniflare, db: D1Database;
 let a: ReturnType<typeof healthService>, b: ReturnType<typeof healthService>;
 let alice: string, bob: string;
@@ -79,6 +79,41 @@ const request = (
     { DB: db },
   );
 describe('Phase 2 with real local D1', () => {
+  it('completes onboarding once per account and keeps setup choices through later profile edits', async () => {
+    const app = routes(alice);
+    const setup = {
+      name: 'Alice Kidney',
+      timezone: 'Asia/Kolkata',
+      age: 45,
+      gender: 'woman',
+      ckdStage: '3a',
+      country: 'India',
+      dailyLabMarkers: ['eGFR', 'Creatinine'],
+    };
+    expect((await a.profiles.get()).onboardingCompletedAt).toBeNull();
+    expect(
+      (await request(app, 'profile/onboarding', 'POST', { ...setup, age: -1 })).status,
+    ).toBe(400);
+    const response = await request(app, 'profile/onboarding', 'POST', setup);
+    expect(response.status).toBe(200);
+    const { data: original } = (await response.json()) as { data: Profile };
+    expect(original).toMatchObject(setup);
+    expect(original.onboardingCompletedAt).toEqual(expect.any(String));
+    const retry = await request(app, 'profile/onboarding', 'POST', {
+      ...setup,
+      name: 'Ignored retry',
+    });
+    expect((await retry.json()) as { data: Profile }).toMatchObject({ data: setup });
+    expect(
+      (await request(app, 'profile', 'PATCH', { onboardingCompletedAt: null })).status,
+    ).toBe(400);
+    await a.profiles.update({ preferredLanguage: 'Hindi' });
+    expect(await a.profiles.get()).toMatchObject({
+      ...setup,
+      preferredLanguage: 'Hindi',
+    });
+    expect((await b.profiles.get()).onboardingCompletedAt).toBeNull();
+  });
   it.each(kinds)('%s CRUD, UTC normalization and ownership', async (kind) => {
     const service = a.forKind(kind);
     const row = await service.create(payloads[kind], 'create');

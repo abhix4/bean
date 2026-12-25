@@ -109,6 +109,31 @@ try {
   await page.reload();
   await demo();
   await expect(heading('Profile')).toBeVisible();
+  const saveProfile = page.getByRole('button', { name: 'Save my profile', exact: true });
+  await expect(saveProfile).toBeHidden();
+  await page.locator('summary').filter({ hasText: 'Personal details' }).click();
+  const profileName = page.getByLabel('Your name', { exact: true });
+  const savedName = await profileName.inputValue();
+  await profileName.fill('Unsaved draft');
+  await expect(
+    page.locator('.profile-heading').getByRole('button', { name: 'Save my profile' }),
+  ).toBeVisible();
+  await profileName.fill(savedName);
+  await expect(saveProfile).toBeHidden();
+  await page.getByLabel('Customize daily markers', { exact: true }).click();
+  const egfr = page.getByRole('checkbox', { name: 'eGFR', exact: true });
+  await egfr.check();
+  await expect(saveProfile).toBeVisible();
+  await egfr.uncheck();
+  await expect(saveProfile).toBeHidden();
+  await profileName.fill('Synthetic profile name');
+  await egfr.check();
+  await saveProfile.click();
+  await expect(page.getByText('Your changes are saved.', { exact: true })).toBeVisible();
+  await expect(saveProfile).toBeHidden();
+  await expect(page.getByRole('group', { name: 'Your account' })).toContainText(
+    'Synthetic profile name',
+  );
 
   await page.getByRole('button', { name: 'Documents & reports' }).click();
   await expect(page).toHaveURL(origin + '/records/documents');
@@ -119,11 +144,20 @@ try {
     name: 'Filter records by period',
     exact: true,
   });
+  await expect(period).toHaveText('7 days');
   assert.deepEqual(await dropdownStyle(period), triggerStyle);
   await period.press('ArrowDown');
   const periodPanel = await pickerPanel(period);
+  await expect(periodPanel.getByRole('button')).toHaveText([
+    '7 days',
+    '30 days',
+    '90 days',
+    'Custom',
+  ]);
   assert.deepEqual(
-    await dropdownStyle(periodPanel.getByRole('button', { name: 'Last 30 days' })),
+    await dropdownStyle(
+      periodPanel.getByRole('button', { name: '30 days', exact: true }),
+    ),
     optionStyle,
   );
   assert.equal(

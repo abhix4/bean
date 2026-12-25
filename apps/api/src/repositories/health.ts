@@ -6,6 +6,7 @@ import type {
   HealthRecord,
   HistoryFilter,
   Profile,
+  OnboardingDetails,
 } from '../../../../packages/shared/src';
 const tables = {
   fluids: s.fluidLogs,
@@ -172,7 +173,7 @@ export function repository(binding: D1Database, userId: string) {
         .where(eq(s.healthProfiles.userId, userId));
       return { ...u, ...p };
     },
-    async saveProfile(data: Profile) {
+    async saveProfile(data: Partial<Omit<Profile, 'onboardingCompletedAt'>>) {
       const now = new Date().toISOString();
       const { name, timezone, ...details } = data;
       await db.batch([
@@ -184,6 +185,32 @@ export function repository(binding: D1Database, userId: string) {
           .update(s.healthProfiles)
           .set({ ...details, updatedAt: now })
           .where(eq(s.healthProfiles.userId, userId)),
+      ]);
+    },
+    async completeOnboarding(data: OnboardingDetails) {
+      const now = new Date().toISOString();
+      const { name, timezone, ...details } = data;
+      await db.batch([
+        db
+          .update(s.users)
+          .set({ name, timezone, updatedAt: now })
+          .where(
+            and(
+              eq(s.users.id, userId),
+              sql`exists (select 1 from ${s.healthProfiles}
+              where ${s.healthProfiles.userId} = ${userId}
+              and ${s.healthProfiles.onboardingCompletedAt} is null)`,
+            ),
+          ),
+        db
+          .update(s.healthProfiles)
+          .set({ ...details, onboardingCompletedAt: now, updatedAt: now })
+          .where(
+            and(
+              eq(s.healthProfiles.userId, userId),
+              sql`${s.healthProfiles.onboardingCompletedAt} is null`,
+            ),
+          ),
       ]);
     },
     async removeProfile() {
