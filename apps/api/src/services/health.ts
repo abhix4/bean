@@ -44,6 +44,10 @@ export function publicRecord(row: Omit<HealthRecord, 'userId'>) {
     marker,
     value,
     unit,
+    description,
+    intensity,
+    location,
+    duration,
     notes,
     sourceType,
     reportId,
@@ -63,6 +67,10 @@ export function publicRecord(row: Omit<HealthRecord, 'userId'>) {
     marker,
     value,
     unit,
+    description,
+    intensity,
+    location,
+    duration,
     notes,
     sourceType,
     reportId,
@@ -342,8 +350,9 @@ export function healthService(repo: Repository) {
     urine = urinationService(repo),
     bloodPressure = bloodPressureService(repo),
     labs = laboratoryService(repo),
+    logs = records(repo, 'logs'),
     profile = profileService(repo);
-  const services = { fluids, urine, 'blood-pressure': bloodPressure, labs };
+  const services = { fluids, urine, 'blood-pressure': bloodPressure, labs, logs };
   const summary = async (weekly = false, date?: string) => {
     const p = await profile.get();
     const zone = p.timezone || 'UTC';

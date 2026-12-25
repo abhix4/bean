@@ -64,6 +64,31 @@ export function dailyChart(
   }
   return [...days.values()].sort((a, b) => a.day.localeCompare(b.day));
 }
+export function fillDailyChart(
+  points: DailyPoint[],
+  fromDay: string,
+  toDay: string,
+): DailyPoint[] {
+  const byDay = new Map(points.map((point) => [point.day, point]));
+  const start = Date.parse(fromDay + 'T12:00:00Z');
+  const end = Date.parse(toDay + 'T12:00:00Z');
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) return points;
+  const filled: DailyPoint[] = [];
+  for (let time = start; time <= end; time += 86400000) {
+    const day = new Date(time).toISOString().slice(0, 10);
+    filled.push(
+      byDay.get(day) ?? {
+        day,
+        value: null,
+        systolic: null,
+        diastolic: null,
+        entries: 0,
+        knownEntries: 0,
+      },
+    );
+  }
+  return filled;
+}
 export function chartDayLabel(day: string) {
   return new Date(day + 'T12:00:00Z').toLocaleDateString([], {
     month: 'short',

@@ -24,6 +24,10 @@ const record = z.object({
   marker: z.string().optional(),
   value: z.number().optional(),
   unit: z.string().optional(),
+  description: z.string().optional(),
+  intensity: z.number().nullable().optional(),
+  location: z.string().nullable().optional(),
+  duration: z.string().nullable().optional(),
   notes: z.string().optional(),
   sourceType: z.string().optional(),
   reportId: z.string().nullable().optional(),
@@ -60,7 +64,7 @@ export const toolResultSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('log'),
     record,
-    category: z.enum(['fluids', 'urine', 'blood-pressure', 'labs']),
+    category: z.enum(['fluids', 'urine', 'blood-pressure', 'labs', 'logs']),
     saved: z.literal(true),
   }),
   fluidResultSchema,
@@ -73,7 +77,7 @@ export const toolResultSchema = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('history'),
-    category: z.enum(['fluids', 'urine', 'blood-pressure', 'labs']),
+    category: z.enum(['fluids', 'urine', 'blood-pressure', 'labs', 'logs']),
     records: z.array(record),
     page: z.number(),
     hasMore: z.boolean(),

@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1797884040068,
+      "tag": "0000_illegal_kitty_pryde",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797884725639,
+      "tag": "0001_ambitious_phantom_reporter",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797885775209,
+      "tag": "0002_married_ender_wiggin",
+      "breakpoints": true
+    }
+  ]
+}

@@ -218,6 +218,7 @@ export type PrescriptionDetail = {
   warnings: string[];
 };
 export type MedicalDocument = {
+  processingProvider?: string;
   id: string;
   documentType: DocumentType;
   typeConfirmed: boolean;

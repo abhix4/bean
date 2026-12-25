@@ -45,9 +45,7 @@ try {
     .getByRole('checkbox', { name: 'Allow Gemini to read this document.', exact: true })
     .check();
   await page.getByRole('button', { name: 'Read document', exact: true }).click();
-  await page
-    .getByRole('heading', { name: 'Check your prescription', exact: true })
-    .waitFor();
+  await page.getByRole('heading', { name: 'Review prescription', exact: true }).waitFor();
   await page.screenshot({ path: '/tmp/bean-simple-prescription.png', fullPage: true });
   const first = page.getByTestId('prescription-item').first();
   await first.getByRole('button', { name: 'Looks right', exact: true }).click();
@@ -73,7 +71,10 @@ try {
     path: '/tmp/bean-v12-prescription-review.png',
     fullPage: true,
   });
-  await page.locator('nav').getByRole('button', { name: 'Medicines', exact: true }).click();
+  await page
+    .locator('nav')
+    .getByRole('button', { name: 'Medicines', exact: true })
+    .click();
   const medication = page.getByTestId('medication-card');
   await medication.getByRole('heading', { name: 'ExampleMed A', exact: true }).waitFor();
   assert.equal(await medication.count(), 1);
@@ -157,7 +158,10 @@ try {
     );
   }
   await page.setViewportSize({ width: 430, height: 932 });
-  await page.locator('nav').getByRole('button', { name: 'Medicines', exact: true }).click();
+  await page
+    .locator('nav')
+    .getByRole('button', { name: 'Medicines', exact: true })
+    .click();
   await page.screenshot({ path: '/tmp/bean-v12-medications.png', fullPage: true });
   await page.reload();
   await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();

@@ -11,6 +11,10 @@ import { repository } from '../src/repositories/health';
 import { healthService } from '../src/services/health';
 import { tools } from '../src/agent/tools';
 import { createContext, measurementTime } from '../src/agent/context';
+import {
+  validateFluidIntent,
+  type FluidIntentExtraction,
+} from '../src/agent/fluid-intent';
 import { dateKey } from '../../../packages/shared/src';
 import { toolResultSchema } from '../../../packages/shared/src/agent';
 type Chunk =
@@ -21,9 +25,56 @@ type Chunk =
     : never;
 type Call = { name: string; args: Record<string, unknown>; id?: string };
 type Step = { calls?: Call[]; text?: string; error?: Error; delay?: number };
-function scripted(steps: Step[] | ((index: number) => Step)) {
+// Fixed model outputs for the existing scenarios; semantic accuracy is evaluated
+// separately against the live provider, never recreated by a test classifier.
+function fixtureFluidExtraction(sources: string[]): FluidIntentExtraction {
+  const amounts: Record<string, string> = {
+    'I drank 250 ml of water': '250 ml',
+    'drink glass of water 250ml': '250ml',
+    'Save 250 ml of water': '250 ml',
+    'Could you save 250 milliliter of water': '250 milliliter',
+    'Log 200 ml of water': '200 ml',
+    'I drank -250 ml of water': '-250 ml',
+  };
+  return {
+    entries: sources.flatMap((source, sourceIndex) =>
+      amounts[source]
+        ? [
+            {
+              sourceIndex,
+              intent: 'record' as const,
+              owner: 'self' as const,
+              fluidType: 'water',
+              amountText: amounts[source],
+              timeAmbiguous: false,
+            },
+          ]
+        : [],
+    ),
+  };
+}
+function scripted(steps: Step[] | ((index: number) => Step), extraction?: unknown) {
   let index = 0;
   return new MockLanguageModelV2({
+    doGenerate: async ({ prompt }) => {
+      if (extraction instanceof Error) throw extraction;
+      const user = prompt.find((message) => message.role === 'user');
+      const text = user?.content.find((part) => part.type === 'text');
+      const input = JSON.parse(text && 'text' in text ? text.text : '{}') as {
+        sources: string[];
+      };
+      return {
+        warnings: [],
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(extraction ?? fixtureFluidExtraction(input.sources)),
+          },
+        ],
+        finishReason: 'stop',
+        usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+      };
+    },
     doStream: async () => {
       const step =
         typeof steps === 'function'
@@ -152,6 +203,11 @@ describe('single-agent orchestration with synthetic D1 and mocked SDK models', (
     for (const text of [
       'That was not helpful at all',
       'What does my BP of 120/80 mean?',
+      'Should I drink a glass of water 250ml?',
+      'Remind me to drink glass of water 250ml',
+      'If I drink glass of water 250ml',
+      'drink glass of water 250ml tomorrow',
+      '"drink glass of water 250ml"',
     ]) {
       const model = scripted([{ text: 'Let’s address your question.' }]);
       await turn(text, model);
@@ -161,6 +217,7 @@ describe('single-agent orchestration with synthetic D1 and mocked SDK models', (
       expect(names).not.toContain('logBloodPressure');
       expect(names).not.toContain('logUrination');
       expect(names).not.toContain('logLabResult');
+      expect(names).not.toContain('logHealthEvent');
       expect(names).not.toContain('logMedicationAdherence');
       expect(names).not.toContain('prepareMedicationEntry');
     }
@@ -192,6 +249,9 @@ describe('single-agent orchestration with synthetic D1 and mocked SDK models', (
   });
   it.each([
     { text: 'I drank 250 ml of water.', call: fluid, kind: 'fluids' },
+    { text: 'drink glass of water 250ml', call: fluid, kind: 'fluids' },
+    { text: 'Save 250 ml of water.', call: fluid, kind: 'fluids' },
+    { text: 'Could you save 250 milliliter of water?', call: fluid, kind: 'fluids' },
     {
       text: 'I urinated at 10 AM.',
       call: { name: 'logUrination', args: { sourceIndex: 0, volumeMl: null } },
@@ -213,22 +273,85 @@ describe('single-agent orchestration with synthetic D1 and mocked SDK models', (
       },
       kind: 'labs',
     },
+    {
+      text: 'Please log my headache, severity 6/10, on the left side for two hours.',
+      call: {
+        name: 'logHealthEvent',
+        args: {
+          sourceIndex: 0,
+          description: 'headache',
+          intensity: 6,
+          location: 'left side',
+          duration: 'two hours',
+        },
+      },
+      kind: 'logs',
+    },
   ] as const)('logs explicit measurement: $text', async ({ text, call, kind }) => {
-    const result = await turn(
-      text,
-      scripted([{ calls: [call] }, { text: 'Your entry is recorded.' }]),
-    );
+    const model = scripted([{ calls: [call] }, { text: 'Your entry is recorded.' }]);
+    const result = await turn(text, model);
+    expect(
+      model.doStreamCalls[0].tools?.map((entry) => ('name' in entry ? entry.name : '')),
+    ).toContain(call.name);
     expect(result.response.status).toBe(200);
     expect(result.response.headers.get('x-vercel-ai-ui-message-stream')).toBe('v1');
     expect(result.stream).toContain('tool-output-available');
     expect(result.stream).toContain('"saved":true');
     expect(result.request?.status).toBe('completed');
     expect(await health.list(kind)).toHaveLength(1);
+    if (kind === 'logs')
+      expect(await health.list('logs')).toMatchObject([
+        {
+          description: 'headache',
+          intensity: 6,
+          location: 'left side',
+          duration: 'two hours',
+        },
+      ]);
     const history = await store.history(result.conversationId);
     expect(history).toHaveLength(2);
     expect(
       history[1].parts.some((p) => 'state' in p && p.state === 'output-available'),
     ).toBe(true);
+  });
+  it('does not save casual health-event mentions without an explicit logging request', async () => {
+    const model = scripted([{ text: 'I’m sorry you have a headache.' }]);
+    await turn('I have a headache', model);
+    const names = model.doStreamCalls[0].tools?.map((entry) =>
+      'name' in entry ? entry.name : '',
+    );
+    expect(names).not.toContain('logHealthEvent');
+    expect(await health.list('logs')).toHaveLength(0);
+  });
+  it('logs broader events such as dehydration when explicitly requested', async () => {
+    const model = scripted([
+      {
+        calls: [
+          {
+            name: 'logHealthEvent',
+            args: { sourceIndex: 0, description: 'dehydration' },
+          },
+        ],
+      },
+      { text: 'Your entry is recorded.' },
+    ]);
+    await turn('Please log dehydration', model);
+    expect(await health.list('logs')).toMatchObject([{ description: 'dehydration' }]);
+  });
+  it('rejects health-log details that the user did not state', async () => {
+    const model = scripted([
+      {
+        calls: [
+          {
+            name: 'logHealthEvent',
+            args: { sourceIndex: 0, description: 'headache', severity: 9 },
+          },
+        ],
+      },
+      { text: 'I could not save that because the severity was not stated.' },
+    ]);
+    await turn('Log my headache', model);
+    expect(await health.list('logs')).toHaveLength(0);
   });
   it('performs a write then reads its updated daily total in the next model step', async () => {
     const model = scripted([
@@ -244,6 +367,217 @@ describe('single-agent orchestration with synthetic D1 and mocked SDK models', (
     expect(result.stream).toContain('"totalMl":200');
     expect(result.request?.status).toBe('completed');
   });
+  it.each([
+    { text: 'water 250ml', amountText: '250ml', fluidType: 'water', amountMl: 250 },
+    {
+      text: 'just had 250ml water',
+      amountText: '250ml',
+      fluidType: 'water',
+      amountMl: 250,
+    },
+    {
+      text: 'put down half a litre of water',
+      amountText: 'half a litre',
+      fluidType: 'water',
+      amountMl: 500,
+    },
+    { text: '250ml tea please', amountText: '250ml', fluidType: 'tea', amountMl: 250 },
+    {
+      text: 'Could you note down 250ml water?',
+      amountText: '250ml',
+      fluidType: 'water',
+      amountMl: 250,
+    },
+    {
+      text: 'finished 0.5L of juice',
+      amountText: '0.5L',
+      fluidType: 'juice',
+      amountMl: 500,
+    },
+  ])(
+    'logs natural phrasing after structured extraction: $text',
+    async ({ text, amountText, fluidType, amountMl }) => {
+      const model = scripted(
+        [
+          {
+            calls: [
+              { name: 'logFluidIntake', args: { sourceIndex: 0, amountMl, fluidType } },
+            ],
+          },
+          { calls: [{ name: 'getFluidIntakeTotal', args: {} }] },
+          { text: 'Saved your drink.' },
+        ],
+        {
+          entries: [
+            {
+              sourceIndex: 0,
+              intent: 'record',
+              owner: 'self',
+              fluidType,
+              amountText,
+              timeAmbiguous: false,
+            },
+          ],
+        },
+      );
+      const result = await turn(text, model);
+      expect(result.stream).toContain('"saved":true');
+      expect(result.stream).toContain(`"totalMl":${amountMl}`);
+      expect(await health.fluids.list()).toMatchObject([{ amountMl, fluidType }]);
+      const initialNames = model.doStreamCalls[0].tools?.map((tool) =>
+        'name' in tool ? tool.name : '',
+      );
+      expect(initialNames).toEqual(['logFluidIntake']);
+      expect(model.doGenerateCalls).toHaveLength(1);
+    },
+  );
+  it('does not allow the response model to change an extracted quantity', async () => {
+    const result = await turn(
+      'water 250ml',
+      scripted(
+        [
+          { calls: [{ ...fluid, args: { ...fluid.args, amountMl: 500 } }] },
+          { text: 'The entry was not saved.' },
+        ],
+        {
+          entries: [
+            {
+              sourceIndex: 0,
+              intent: 'record',
+              owner: 'self',
+              fluidType: 'water',
+              amountText: '250ml',
+              timeAmbiguous: false,
+            },
+          ],
+        },
+      ),
+    );
+    expect(result.stream).toContain('CLARIFICATION_REQUIRED');
+    expect(result.stream).not.toContain('"saved":true');
+    expect(await health.fluids.list()).toEqual([]);
+  });
+  it('saves separate shorthand drinks before reading their total', async () => {
+    const model = scripted(
+      [
+        { calls: [fluid] },
+        {
+          calls: [
+            {
+              name: 'logFluidIntake',
+              args: { sourceIndex: 1, amountMl: 200, fluidType: 'tea' },
+            },
+          ],
+        },
+        { calls: [{ name: 'getFluidIntakeTotal', args: {} }] },
+        { text: 'Saved both drinks.' },
+      ],
+      {
+        entries: [
+          {
+            sourceIndex: 0,
+            intent: 'record',
+            owner: 'self',
+            fluidType: 'water',
+            amountText: '250ml',
+            timeAmbiguous: false,
+          },
+          {
+            sourceIndex: 1,
+            intent: 'record',
+            owner: 'self',
+            fluidType: 'tea',
+            amountText: '200ml',
+            timeAmbiguous: false,
+          },
+        ],
+      },
+    );
+    const result = await turn('250ml water and 200ml tea', model);
+    expect(result.stream).toContain('"totalMl":450');
+    expect(await health.fluids.list()).toHaveLength(2);
+  });
+  it('leaves enough model steps to finish a batch and write a final reply', async () => {
+    const entries = Array.from({ length: 6 }, (_, sourceIndex) => ({
+      sourceIndex,
+      intent: 'record',
+      owner: 'self',
+      fluidType: 'water',
+      amountText: '250ml',
+      timeAmbiguous: false,
+    }));
+    const model = scripted(
+      [
+        ...entries.map(({ sourceIndex }) => ({
+          calls: [{ ...fluid, args: { ...fluid.args, sourceIndex } }],
+        })),
+        { calls: [{ name: 'getFluidIntakeTotal', args: {} }] },
+        { text: 'Saved all six drinks.' },
+      ],
+      { entries },
+    );
+    const result = await turn(entries.map(() => '250ml water').join('; '), model);
+    expect(await health.fluids.list()).toHaveLength(6);
+    expect(result.stream).toContain('"totalMl":1500');
+    const assistant = await store.assistant(result.requestId);
+    expect(
+      assistant?.parts
+        .filter((part) => part.type === 'text')
+        .map((part) => ('text' in part ? part.text : ''))
+        .join(''),
+    ).toBe('Saved all six drinks.');
+    expect(result.request?.status).toBe('completed');
+  });
+  it.each([
+    {
+      text: 'I drank a glass of water',
+      fluidType: 'water',
+      amountText: null,
+      message: 'How much did you drink?',
+    },
+    {
+      text: 'log 250ml',
+      fluidType: null,
+      amountText: '250ml',
+      message: 'What did you drink?',
+    },
+  ])(
+    'asks only for missing fluid details: $text',
+    async ({ text, fluidType, amountText, message }) => {
+      const model = scripted([{ text: message }], {
+        entries: [
+          {
+            sourceIndex: 0,
+            intent: 'clarify',
+            owner: 'self',
+            fluidType,
+            amountText,
+            timeAmbiguous: false,
+          },
+        ],
+      });
+      await turn(text, model);
+      expect(JSON.stringify(model.doStreamCalls[0].prompt)).toContain(message);
+      expect(
+        model.doStreamCalls[0].tools?.map((entry) => ('name' in entry ? entry.name : '')),
+      ).not.toContain('logFluidIntake');
+      expect(await health.fluids.list()).toEqual([]);
+    },
+  );
+  it.each([new Error('private provider failure'), { entries: 'invalid' }])(
+    'fails closed when fluid interpretation fails: %s',
+    async (extraction) => {
+      const model = scripted(
+        [{ calls: [fluid] }, { text: 'Please retry; this entry was not saved.' }],
+        extraction,
+      );
+      const result = await turn('water 250ml', model);
+      expect(result.stream).toContain('tool-output-error');
+      expect(result.stream).not.toContain('private provider');
+      expect(JSON.stringify(model.doStreamCalls[0].prompt)).toContain('unavailable');
+      expect(await health.fluids.list()).toEqual([]);
+    },
+  );
   it('deduplicates repeated tool calls and replays a completed request without re-running the model', async () => {
     const model = scripted([
       { calls: [fluid, { ...fluid, id: 'repeat' }] },
@@ -460,6 +794,7 @@ describe('single-agent orchestration with synthetic D1 and mocked SDK models', (
       },
       'I drank 250 ml of water.',
     );
+    ctx.fluidIntent = validateFluidIntent(fixtureFluidExtraction(ctx.sources), ctx);
     vi.spyOn(health.fluids, 'create').mockRejectedValueOnce(
       new Error('private connection details'),
     );
@@ -602,9 +937,7 @@ describe('single-agent orchestration with synthetic D1 and mocked SDK models', (
         text,
         scripted([{ calls: [call] }, { text: 'Please clarify what you want recorded.' }]),
       );
-      expect(result.stream).toContain(
-        text.includes('BP') ? 'tool-output-error' : 'CLARIFICATION_REQUIRED',
-      );
+      expect(result.stream).toContain('tool-output-error');
       expect(result.stream).not.toContain('"saved":true');
       expect(await health.fluids.list()).toHaveLength(0);
       expect(await health.bloodPressure.list()).toHaveLength(0);

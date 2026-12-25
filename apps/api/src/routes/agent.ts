@@ -3,7 +3,11 @@ import { z } from 'zod';
 import type { LanguageModel } from 'ai';
 import { conversationRepository } from '../repositories/conversations';
 import { chatRequestSchema } from '../../../../packages/shared/src/agent';
-import { configuredModel, type ModelConfig } from '../agent/provider';
+import {
+  configuredModel,
+  hasModelCredentials,
+  type ModelConfig,
+} from '../agent/provider';
 import { runAgent, replayMessage, stopAgent } from '../agent/agent';
 import { safetyResponse } from '../agent/prompt';
 import { notFound } from '../utils/errors';
@@ -104,7 +108,7 @@ export function createAgentRoutes(
       throw notFound();
     if (
       !options.getModel &&
-      !c.env.GOOGLE_GENERATIVE_AI_API_KEY &&
+      !hasModelCredentials(c.env) &&
       !safetyResponse(input.text) &&
       existing?.status !== 'completed'
     )
@@ -113,7 +117,7 @@ export function createAgentRoutes(
           error: {
             code: 'MODEL_NOT_CONFIGURED',
             message:
-              'Add GOOGLE_GENERATIVE_AI_API_KEY to the Worker environment to enable the companion.',
+              'Add GOOGLE_GENERATIVE_AI_API_KEY to the server environment to enable the companion.',
           },
         },
         503,

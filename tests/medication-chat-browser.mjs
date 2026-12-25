@@ -17,7 +17,10 @@ const records = async (path) =>
 try {
   await page.goto(origin);
   await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
-  await page.locator('nav').getByRole('button', { name: 'Bean', exact: true }).click();
+  await page
+    .locator('nav')
+    .getByRole('button', { name: 'Ask Bean', exact: true })
+    .click();
   await page.getByRole('checkbox').check();
   await page
     .getByRole('textbox', { name: 'Message your companion' })
@@ -79,19 +82,24 @@ try {
   assert.deepEqual(schedules[0].data.daysOfWeek, [0, 1, 2, 3, 4, 5, 6]);
   await page.reload();
   await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
-  await page.locator('nav').getByRole('button', { name: 'Bean', exact: true }).click();
+  await page
+    .locator('nav')
+    .getByRole('button', { name: 'Ask Bean', exact: true })
+    .click();
   await page
     .getByTestId('medication-entry-card')
     .getByText('Medicine saved', { exact: true })
     .waitFor();
   assert.equal((await records('medications')).length, 1);
   assert.equal((await records('medication-schedules?date=2026-12-20')).length, 1);
+  await page.getByRole('button', { name: 'Back to Home', exact: true }).click();
   await page
     .locator('nav')
     .getByRole('button', { name: 'Medicines', exact: true })
     .click();
   const medicine = page.getByTestId('medication-card').filter({ hasText: 'Cardace' });
-  await medicine.getByRole('heading', { name: 'Cardace', exact: true }).waitFor();
+  await medicine.getByRole('heading', { name: 'Cardace 5 mg', exact: true }).waitFor();
+  await page.getByText('Schedule settings', { exact: true }).click();
   await page.getByLabel('Schedule date', { exact: true }).fill('2026-12-20');
   await page
     .locator('.bean-dose-time-chips')
@@ -101,10 +109,10 @@ try {
   await medicine.getByRole('button', { name: 'Save dose log', exact: true }).click();
   await medicine.getByText('Dose log saved.', { exact: true }).waitFor();
   assert.equal((await records('medication-logs')).length, 1);
-  await page.getByRole('button', { name: 'History', exact: true }).click();
+  await page.getByRole('tab', { name: 'History', exact: true }).click();
   await page.getByLabel('Medication view', { exact: true }).selectOption('ended');
   await page.getByRole('heading', { name: 'No medicines in this view' }).waitFor();
-  await page.getByRole('button', { name: 'Current', exact: true }).click();
+  await page.getByRole('tab', { name: 'Today', exact: true }).click();
   await medicine.waitFor();
   await page.getByRole('button', { name: 'Add medicine', exact: true }).click();
   await page

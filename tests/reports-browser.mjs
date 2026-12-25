@@ -105,20 +105,16 @@ try {
   }
   async function save() {
     const item = page.getByTestId('extraction-item');
-    await item.getByRole('button', { name: 'Accept', exact: true }).click();
-    await item
-      .getByText('corrected', { exact: true })
-      .or(item.getByText('accepted', { exact: true }))
-      .waitFor();
-    await item.getByRole('checkbox', { name: 'Select', exact: true }).check();
+    await item.getByRole('button', { name: 'Approve result', exact: true }).click();
+    await item.getByRole('button', { name: 'Approved', exact: true }).waitFor();
+    assert.equal(
+      await item.getByRole('checkbox', { name: 'Include', exact: true }).isChecked(),
+      true,
+    );
     await page
       .getByRole('checkbox', { name: /I compared selected measurements/ })
       .check();
-    await page.getByRole('button', { name: 'Confirm 1 selected measurements' }).click();
-    const dialog = page.getByRole('alertdialog');
-    await dialog.waitFor();
-    assert.ok((await dialog.boundingBox()).width <= 430);
-    await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await page.getByRole('button', { name: 'Save 1 result', exact: true }).click();
     await item.getByText('Saved to Records', { exact: true }).waitFor();
   }
   // Manual custom markers must be editable and available in the history selector.
@@ -193,6 +189,7 @@ try {
   await upload('scan.png');
   await page.getByRole('button', { name: 'View original', exact: true }).click();
   await page.getByAltText('Original medical report').waitFor();
+  await page.getByRole('button', { name: 'Close original', exact: true }).click();
   await extract();
   const item = page.getByTestId('extraction-item');
   await item.getByText('Edit result', { exact: true }).click();
@@ -201,9 +198,10 @@ try {
   await item.getByText('Source details', { exact: true }).click();
   await item.getByText('Test: Kidney function', { exact: false }).waitFor();
   assert.equal(await item.getByLabel('Specimen', { exact: true }).count(), 0);
+  await page.screenshot({ path: '/tmp/bean-review-before-approval.png', fullPage: true });
   await item.getByLabel('Exact numeric value').fill('1.5');
   assert.equal(
-    await item.getByRole('button', { name: 'Accept', exact: true }).isDisabled(),
+    await item.getByRole('button', { name: 'Save & approve', exact: true }).isEnabled(),
     true,
   );
   await item.getByRole('button', { name: 'Save corrections' }).click();

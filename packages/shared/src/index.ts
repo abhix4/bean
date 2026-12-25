@@ -1,5 +1,5 @@
 import { z } from 'zod';
-export const kinds = ['fluids', 'urine', 'blood-pressure', 'labs'] as const;
+export const kinds = ['fluids', 'urine', 'blood-pressure', 'labs', 'logs'] as const;
 export type Kind = (typeof kinds)[number];
 export const markers = [
   'Creatinine',
@@ -83,6 +83,16 @@ export const schemas = {
       message: 'Unsupported unit for this biomarker',
       path: ['unit'],
     }),
+  logs: z
+    .object({
+      ...base,
+      description: z.string().trim().min(1).max(200),
+      intensity: z.number().int().min(1).max(10).nullable().default(null),
+      location: z.string().trim().max(160).nullable().default(null),
+      duration: z.string().trim().max(120).nullable().default(null),
+      notes: z.string().max(1000).default(''),
+    })
+    .strict(),
 };
 export const profileSchema = z
   .object({
@@ -115,6 +125,10 @@ export type HealthRecord = {
   marker?: string;
   value?: number;
   unit?: string;
+  description?: string;
+  intensity?: number | null;
+  location?: string | null;
+  duration?: string | null;
   notes?: string;
   sourceType?: string;
   reportId?: string | null;

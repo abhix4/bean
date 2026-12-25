@@ -109,14 +109,16 @@ export function createMedicalRoutes(override?: DocumentProcessor) {
   for (const operation of ['classify', 'extract'] as const)
     routes.post('/documents/:id/' + operation, async (c) => {
       const body = consent.parse(await c.req.json());
-      return c.json({
-        data: await docs(c)[operation](
-          id.parse(c.req.param('id')),
-          body.consent,
-          body.password,
-          c.req.raw.signal,
-        ),
-      });
+      const result = await docs(c)[operation](
+        id.parse(c.req.param('id')),
+        body.consent,
+        body.password,
+        c.req.raw.signal,
+      );
+      return c.json(
+        { data: result },
+        result.document.reportStatus === 'processing' ? 202 : 200,
+      );
     });
   routes.get('/documents/:id/extractions', async (c) => {
     const q = page.parse(c.req.query()),

@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { applyTestContext } from '../src/services/reports/test-context';
-import { validateExtraction } from '../src/services/reports/validation.service';
+import {
+  sanitizeAdvisorySuggestions,
+  validateExtraction,
+} from '../src/services/reports/validation.service';
 import { standardExtraction, standardItem } from './report-output-fixture';
 import { reportExtractionSchema } from '../../../packages/shared/src/reports';
 const panel = (id: string, specimenType: string, measurementDate = '2026-12-18') => ({
@@ -170,5 +173,51 @@ describe('test-scoped report context', () => {
     expect(
       reportExtractionSchema.parse(standardExtraction([item])).items[0].originalUnit,
     ).toBeNull();
+  });
+  it('keeps supported AI suggestions separate from missing report fields', () => {
+    const item = {
+      ...standardItem,
+      biomarker: 'Creatinine',
+      originalUnit: null,
+      specimenType: null,
+      advisorySuggestions: { unit: 'mg/dL', specimenType: 'serum' as const },
+    };
+    const sanitized = sanitizeAdvisorySuggestions(item);
+    expect(sanitized).toMatchObject({
+      originalUnit: null,
+      specimenType: null,
+      advisorySuggestions: { unit: 'mg/dL', specimenType: 'serum' },
+    });
+    expect(
+      reportExtractionSchema.parse(standardExtraction([sanitized])).items[0],
+    ).toMatchObject({
+      originalUnit: null,
+      specimenType: null,
+      advisorySuggestions: { unit: 'mg/dL', specimenType: 'serum' },
+    });
+  });
+  it('drops unsupported, incompatible or already-reported suggestions', () => {
+    const item = {
+      ...standardItem,
+      biomarker: 'Creatinine',
+      originalUnit: null,
+      specimenType: null,
+      advisorySuggestions: { unit: 'mg/mL', specimenType: 'urine' as const },
+    };
+    expect(sanitizeAdvisorySuggestions(item).advisorySuggestions).toBeUndefined();
+    expect(
+      sanitizeAdvisorySuggestions({
+        ...item,
+        originalUnit: 'µmol/L',
+        advisorySuggestions: { unit: 'mg/dL', specimenType: 'serum' },
+      }).advisorySuggestions,
+    ).toEqual({ unit: null, specimenType: 'serum' });
+    expect(
+      sanitizeAdvisorySuggestions({
+        ...item,
+        biomarker: 'Urine albumin',
+        advisorySuggestions: { unit: null, specimenType: 'serum' },
+      }).advisorySuggestions,
+    ).toBeUndefined();
   });
 });

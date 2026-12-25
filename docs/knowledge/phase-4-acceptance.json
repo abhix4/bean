@@ -1,0 +1,116 @@
+{
+  "scope": "Reduced Phase 4 internal studio; original full scope not complete",
+  "status": "reduced_acceptance_passed",
+  "source": {
+    "title": "Chronic Kidney Disease: Etiology, Pathophysiology, and Management Strategies to Increase Quality of Life (development excerpt: original PDF page 1)",
+    "originalFile": "1175051.pdf",
+    "originalSha256": "fe591ab5678560f329df975228400e37590ad8f67f5354f678bc61f1f9208d0c",
+    "excerpt": "Unaltered original PDF page 1, explicitly attributed development excerpt",
+    "excerptSha256": "de2ceeb44b6651fa11c00a963900aff188366b6fb770ed74967d5f00107dc75b",
+    "license": "CC BY 3.0; original notice recorded on PDF page 17",
+    "doi": "10.5772/intechopen.1005083"
+  },
+  "offlineCli": {
+    "jobId": "8531e413893a9a53e0c939bf740b11c102a7e07565eb45e4985245487707000c",
+    "state": "review_required",
+    "sourceHash": "de2ceeb44b6651fa11c00a963900aff188366b6fb770ed74967d5f00107dc75b",
+    "recipe": "hierarchical-v3",
+    "pages": 1,
+    "batches": 1,
+    "chunks": 10,
+    "metrics": [
+      {
+        "elapsedSeconds": 8.047827514998062,
+        "peakRssKiB": 1393416,
+        "pages": 1,
+        "blocks": 9
+      }
+    ]
+  },
+  "studio": {
+    "source": "Chronic Kidney Disease: Etiology, Pathophysiology, and Management Strategies to Increase Quality of Life (development excerpt: original PDF page 1)",
+    "sourceVersion": "14ec872514166d7ef086e0243b03cfd1c31d8bf3e90dc2da806153d0b606aede",
+    "question": "What is chronic kidney disease?",
+    "retrievalMode": "vector",
+    "matchingPassages": 3,
+    "citations": [
+      {
+        "chunkId": "819ad9a0b6ba97f1042232d97ce971ac6f26f6646a98a2c153bf503a001ddbcb",
+        "documentId": "e419eeebe1ef33bf06f3811961f603ff644e9ccca04dbd28b660eb793e08c29d",
+        "documentVersionId": "14ec872514166d7ef086e0243b03cfd1c31d8bf3e90dc2da806153d0b606aede",
+        "title": "Chronic Kidney Disease: Etiology, Pathophysiology, and Management Strategies to Increase Quality of Life (development excerpt: original PDF page 1)",
+        "publisher": "IntechOpen",
+        "version": "2024-doi-1005083-pdf-fe591ab5-minimal-studio-page-1",
+        "sourceType": "textbook",
+        "sourceUrl": "https://www.intechopen.com/chapters/1175051",
+        "headingPath": ["1.1 \u0007Chronic kidney disease (CKD)"],
+        "pageStart": 1,
+        "pageEnd": 1
+      },
+      {
+        "chunkId": "1e50d0d2d57b9878ace79d4185b8783c540ea076d587ff6a904bfdd210703806",
+        "documentId": "e419eeebe1ef33bf06f3811961f603ff644e9ccca04dbd28b660eb793e08c29d",
+        "documentVersionId": "14ec872514166d7ef086e0243b03cfd1c31d8bf3e90dc2da806153d0b606aede",
+        "title": "Chronic Kidney Disease: Etiology, Pathophysiology, and Management Strategies to Increase Quality of Life (development excerpt: original PDF page 1)",
+        "publisher": "IntechOpen",
+        "version": "2024-doi-1005083-pdf-fe591ab5-minimal-studio-page-1",
+        "sourceType": "textbook",
+        "sourceUrl": "https://www.intechopen.com/chapters/1175051",
+        "headingPath": [
+          "Chronic Kidney Disease: Etiology, Pathophysiology, and Management Strategies to Increase Quality of Life"
+        ],
+        "pageStart": 1,
+        "pageEnd": 1
+      },
+      {
+        "chunkId": "e2f1ec43e4e7ebcc3b4003ad9ef9c201fdf6a5097687097f7262d70d582aed41",
+        "documentId": "e419eeebe1ef33bf06f3811961f603ff644e9ccca04dbd28b660eb793e08c29d",
+        "documentVersionId": "14ec872514166d7ef086e0243b03cfd1c31d8bf3e90dc2da806153d0b606aede",
+        "title": "Chronic Kidney Disease: Etiology, Pathophysiology, and Management Strategies to Increase Quality of Life (development excerpt: original PDF page 1)",
+        "publisher": "IntechOpen",
+        "version": "2024-doi-1005083-pdf-fe591ab5-minimal-studio-page-1",
+        "sourceType": "textbook",
+        "sourceUrl": "https://www.intechopen.com/chapters/1175051",
+        "headingPath": ["Abstract"],
+        "pageStart": 1,
+        "pageEnd": 1
+      }
+    ],
+    "clinicalValidation": false,
+    "publication": "developer-reviewed only in disposable local D1/R2"
+  },
+  "review": {
+    "class": "developer source-to-extraction review",
+    "checks": [
+      "Original page and extracted abstract/definition inspected",
+      "Source author names and attribution retained",
+      "Explicit publication review and notes required",
+      "Real vector retrieval returns the CKD definition with page-1 citations",
+      "Administrative audit entries verified",
+      "Retirement and archive exercised after retrieval"
+    ],
+    "limitations": [
+      "One-page excerpt only; final sentence continues beyond the excerpt",
+      "Extraction retains a heading control character",
+      "Not a representative retrieval benchmark",
+      "No independent clinical validation"
+    ]
+  },
+  "checks": {
+    "deterministicSuite": {
+      "passed": 355,
+      "skipped": 44
+    },
+    "browser": "Reduced workflow passed with synthetic fixture and separately with real offline BGE and licensed medical content",
+    "remoteDeployment": false,
+    "cloudSynchronization": false,
+    "existingDocumentsReindexed": false,
+    "disposableLocalStoresOnly": true
+  },
+  "deferred": [
+    "Local ingestion HTTP runner",
+    "Advanced evaluation dashboard",
+    "Overlap visualization",
+    "Interactive budget management"
+  ]
+}

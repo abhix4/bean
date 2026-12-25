@@ -1,0 +1,281 @@
+/* Medicines: Analytics & Adherence — geometry from the dedicated Stitch export. */
+#root .kidney-app .kidney-main .medicine-analytics {
+  color: #1b1b1b;
+  margin-top: -16px;
+}
+#root .kidney-app .kidney-main .medicine-analytics > section {
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid #e2e2e2 !important;
+  border-radius: 0 !important;
+  padding: 20px 0 !important;
+  margin: 0 !important;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#root .kidney-app .kidney-main .medicine-analytics h2 {
+  font-family: Inter, sans-serif !important;
+  font-size: 13px !important;
+  line-height: 18px !important;
+  font-weight: 400 !important;
+  color: #5e5e5e;
+  letter-spacing: 0 !important;
+  margin: 0;
+}
+#root .kidney-app .kidney-main .medicine-analytics p {
+  margin: 0;
+  font-family: Inter, sans-serif !important;
+  font-size: 13px !important;
+  line-height: 18px !important;
+  color: #5e5e5e !important;
+}
+#root .kidney-app .medicine-analytics button {
+  box-shadow: none;
+  cursor: pointer;
+}
+#root .kidney-app .medicine-analytics .ma-range-tabs {
+  display: flex;
+  gap: 20px;
+  border-bottom: 1px solid #e2e2e2;
+}
+#root .kidney-app .medicine-analytics .ma-range-tabs button {
+  min-height: 24px;
+  padding: 0 0 4px;
+  background: none !important;
+  border: 0 !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+  color: #5e5e5e !important;
+  font:
+    500 12px/16px Inter,
+    sans-serif;
+}
+#root .kidney-app .medicine-analytics .ma-range-tabs button[aria-pressed='true'] {
+  color: #000 !important;
+  border-bottom-color: #000 !important;
+}
+#root .kidney-app .medicine-analytics .ma-summary-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+#root .kidney-app .medicine-analytics .ma-summary-value {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 4px;
+}
+#root .kidney-app .medicine-analytics .ma-summary-value strong {
+  font:
+    700 32px/36px 'Inter Tight',
+    Inter,
+    sans-serif;
+  letter-spacing: -0.6px;
+  white-space: nowrap;
+}
+#root .kidney-app .medicine-analytics .ma-summary-value > span {
+  font:
+    400 13px/18px Inter,
+    sans-serif;
+  color: #5e5e5e;
+}
+#root .kidney-app .medicine-analytics .ma-badge {
+  flex-shrink: 0;
+  border-radius: 999px;
+  padding: 4px 12px;
+  background: #e6f4ec;
+  color: #1e5e3e;
+  font:
+    500 12px/16px Inter,
+    sans-serif;
+}
+#root .kidney-app .medicine-analytics .ma-rhythm {
+  display: grid;
+  gap: 6px 4px;
+  padding-top: 4px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+#root .kidney-app .medicine-analytics .ma-rhythm-matrix {
+  grid-template-columns: repeat(15, minmax(0, 1fr));
+  gap: 6px;
+}
+#root .kidney-app .medicine-analytics .ma-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  min-height: 0;
+  min-width: 0;
+  width: 28px;
+  margin: 0 auto;
+  border: 0 !important;
+  border-radius: 999px !important;
+  color: #1b1b1b !important;
+  background: none !important;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  line-height: 16px;
+}
+#root .kidney-app .medicine-analytics .ma-day-circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid #e2e2e2;
+  border-radius: 999px;
+  background: #f3f3f3;
+}
+#root .kidney-app .medicine-analytics .ma-day[data-state='taken'] .ma-day-circle {
+  background: #1b1b1b;
+  border-color: #1b1b1b;
+  color: white;
+}
+#root .kidney-app .medicine-analytics .ma-day[data-state='warning'] .ma-day-circle {
+  background: #fef3e2;
+  border-color: #fef3e2;
+  color: #8f5310;
+}
+#root .kidney-app .medicine-analytics .ma-day[aria-pressed='true'] .ma-day-circle {
+  outline: 2px solid #000;
+  outline-offset: 1px;
+}
+#root .kidney-app .medicine-analytics .ma-weekday {
+  text-align: center;
+  font:
+    400 12px/16px 'JetBrains Mono',
+    monospace;
+  color: #5e5e5e;
+}
+#root .kidney-app .medicine-analytics .ma-rhythm-week .ma-day {
+  width: 100%;
+  padding: 4px 0;
+  border-radius: 8px !important;
+}
+#root .kidney-app .medicine-analytics .ma-rhythm-matrix .ma-day,
+#root .kidney-app .medicine-analytics .ma-rhythm-matrix .ma-day-circle {
+  width: 14px;
+  height: 14px;
+}
+#root .kidney-app .medicine-analytics .ma-day-detail {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+#root .kidney-app .medicine-analytics .ma-day-detail > span {
+  flex-shrink: 0;
+  font:
+    400 12px/16px 'JetBrains Mono',
+    monospace;
+  color: #5e5e5e;
+}
+#root .kidney-app .medicine-analytics .ma-custom-range {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+#root .kidney-app .medicine-analytics .ma-custom-range label {
+  min-width: 0;
+  margin: 0;
+  font:
+    500 12px/16px Inter,
+    sans-serif;
+  color: #5e5e5e;
+}
+#root .kidney-app .medicine-analytics .ma-custom-range input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  margin-top: 4px;
+  padding: 8px;
+  border: 1px solid #e2e2e2;
+  border-radius: 8px !important;
+  font:
+    400 12px/16px 'JetBrains Mono',
+    monospace !important;
+}
+#root .kidney-app .kidney-main .medicine-analytics .ma-pattern > p {
+  font-size: 15px !important;
+  line-height: 22px !important;
+  color: #1b1b1b !important;
+}
+#root .kidney-app .medicine-analytics .ma-quiet-button {
+  align-self: flex-start;
+  min-height: 36px;
+  padding: 0 12px;
+  background: #f3f3f3 !important;
+  color: #1b1b1b !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  font:
+    500 12px/16px Inter,
+    sans-serif;
+}
+#root .kidney-app .medicine-analytics .ma-section-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+}
+#root .kidney-app .medicine-analytics .ma-reset {
+  border: 0 !important;
+  background: transparent !important;
+  color: #1b1b1b !important;
+  border-radius: 0 !important;
+  padding: 0;
+  min-height: 24px;
+  font-size: 12px;
+  text-decoration: underline;
+}
+#root .kidney-app .medicine-analytics .ma-medicine-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: calc(100% + 16px);
+  padding: 8px;
+  margin: 0 -8px;
+  gap: 8px;
+  text-align: left;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: #1b1b1b !important;
+}
+#root .kidney-app .medicine-analytics .ma-medicine-row[aria-pressed='true'],
+#root .kidney-app .medicine-analytics .ma-medicine-row:hover {
+  background: #f3f3f3 !important;
+}
+#root .kidney-app .medicine-analytics .ma-medicine-row[data-dimmed='true'] {
+  opacity: 0.5;
+}
+#root .kidney-app .medicine-analytics .ma-medicine-row strong {
+  display: block;
+  font:
+    600 16px/22px Inter,
+    sans-serif;
+}
+#root .kidney-app .medicine-analytics .ma-medicine-row small {
+  display: block;
+  margin-top: 4px;
+  font:
+    400 13px/18px Inter,
+    sans-serif;
+  color: #5e5e5e;
+}
+#root .kidney-app .medicine-analytics .ma-medicine-percent {
+  font:
+    500 14px/20px 'JetBrains Mono',
+    monospace;
+  flex-shrink: 0;
+}
+#root .kidney-app .kidney-main .medicine-analytics > .ma-supply {
+  border: 0 !important;
+}
+#root .kidney-app[data-screen='medicines'] .bean-medical {
+  margin-top: 0 !important;
+  padding-top: 0 !important;
+}

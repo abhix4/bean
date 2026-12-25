@@ -8,16 +8,20 @@ import {
 import { openReportPdf, extractionPdfBytes } from './pdf-opening';
 import { decode } from 'jpeg-js';
 import { AppError } from '../../utils/errors';
-export type ReportEnvironment = {
+import { documentModelName, providerLabel, type ModelConfig } from '../../agent/provider';
+import type { DocumentJob } from '../documents/jobs';
+export type ReportEnvironment = ModelConfig & {
   DB: D1Database;
   REPORTS_BUCKET?: R2Bucket;
-  GOOGLE_GENERATIVE_AI_API_KEY?: string;
-  REPORT_EXTRACTION_MODEL?: string;
+  OCR_SERVICE_URL?: string;
+  OCR_SERVICE_TOKEN?: string;
   REPORT_MAX_BYTES?: string;
   REPORT_MAX_PAGES?: string;
   REPORT_TIMEOUT_MS?: string;
   REPORT_EXTRACTIONS_PER_MINUTE?: string;
   REPORTS_REAL_DATA_ENABLED?: string;
+  DOCUMENT_JOBS?: Queue<DocumentJob>;
+  DOCUMENT_JOB_MAX_ATTEMPTS?: string;
 };
 const bounded = (
   value: string | undefined,
@@ -35,9 +39,11 @@ export function reportConfig(env: ReportEnvironment) {
     extractionsPerMinute: bounded(env.REPORT_EXTRACTIONS_PER_MINUTE, 5, 1, 20),
     maxBytes: bounded(env.REPORT_MAX_BYTES, 10 * 1024 * 1024, 1024, 20 * 1024 * 1024),
     maxPages: bounded(env.REPORT_MAX_PAGES, 15, 1, 50),
-    timeoutMs: bounded(env.REPORT_TIMEOUT_MS, 60000, 1000, 90000),
+    timeoutMs: bounded(env.REPORT_TIMEOUT_MS, 180000, 1000, 300000),
     realDataEnabled: env.REPORTS_REAL_DATA_ENABLED === 'true',
-    model: env.REPORT_EXTRACTION_MODEL || 'gemini-3.5-flash-lite',
+    jobMaxAttempts: bounded(env.DOCUMENT_JOB_MAX_ATTEMPTS, 3, 1, 5),
+    model: documentModelName(env),
+    providerLabel: providerLabel(),
   };
 }
 export function privateBucket(env: ReportEnvironment) {

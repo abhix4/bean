@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { dateKey } from '../../../../packages/shared/src';
 import { shiftDate, localMidnight } from '../utils/dates';
+import type { FluidIntent } from './fluid-intent';
 export type AgentContext = {
   userId: string;
   timezone: string;
@@ -10,6 +11,7 @@ export type AgentContext = {
   today: string;
   yesterday: string;
   sources: string[];
+  fluidIntent?: FluidIntent;
   db: D1Database;
   assertActive: () => Promise<void>;
 };
@@ -127,13 +129,13 @@ export function sourceFor(ctx: AgentContext, index: number) {
     /^(?:what|why|how|when|is|are|would|should|does|do|did|can|could|show|explain|compare|summarize|list|get|tell)\b/i.test(
       source,
     ) &&
-    !/\b(log|record|add)\b/i.test(source)
+    !/\b(log|record|add|save)\b/i.test(source)
   )
     throw new ClarificationNeeded(
       'Please explicitly ask me to log a measurement before I save it.',
     );
   if (
-    !/\b(i|my|log|record|add|confirm)\b|^(?:drank|consumed|urinated|peed)\b/i.test(
+    !/\b(i|my|log|record|add|save|confirm)\b|^(?:drank|consumed|urinated|peed)\b/i.test(
       source,
     ) ||
     /\b(?:friend|mother|father|wife|husband|child|another|someone|his|her|their)(?:['’]s)?\b/i.test(

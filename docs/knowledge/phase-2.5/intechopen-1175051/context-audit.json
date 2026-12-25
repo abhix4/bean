@@ -1,0 +1,400 @@
+{
+  "status": "post-run exploratory context candidates; human and clinical review pending",
+  "changesHeldOutJudgments": false,
+  "clinicalValidation": false,
+  "contexts": [
+    {
+      "id": "glp-uncertainty",
+      "description": "Keep the proposed benefit beside the explicit lack-of-solid-data qualifier.",
+      "source": "intechopen-1175051",
+      "parts": [
+        {
+          "page": 9,
+          "quote": "These findings may point to additional possible renal protective mechanisms in diabetic kidney disease (DKD) [31]. Nevertheless, there is currently no solid data to support the impact of short- or longterm GLP-1R agonist therapy on circulating RAAS components."
+        }
+      ],
+      "verifiedParts": [
+        {
+          "id": "glp-uncertainty:0",
+          "source": "intechopen-1175051",
+          "page": 9,
+          "quote": "These findings may point to additional possible renal protective mechanisms in diabetic kidney disease (DKD) [31]. Nevertheless, there is currently no solid data to support the impact of short- or longterm GLP-1R agonist therapy on circulating RAAS components.",
+          "sourceBlock": "9d8553d2860d37bf6313f48a2059d590e9eb088284c16c6eff2f4e1a6631f42c",
+          "start": 198,
+          "end": 458
+        }
+      ]
+    },
+    {
+      "id": "glp-eligibility",
+      "description": "Keep T2DM/CKD eligibility and the metformin/SGLT2i target-or-intolerance conditions in one statement.",
+      "source": "intechopen-1175051",
+      "parts": [
+        {
+          "page": 10,
+          "quote": "Kidney Disease Improving Global Outcomes (KDIGO) recommends long-acting GLP-1 receptor agonists for patients with type 2 diabetes mellitus (T2DM) and chronic kidney disease (CKD) who have not reached individualized glycemic targets despite using metformin and SGLT2i treatment, or who are unable to use those medications [35]."
+        }
+      ],
+      "verifiedParts": [
+        {
+          "id": "glp-eligibility:0",
+          "source": "intechopen-1175051",
+          "page": 10,
+          "quote": "Kidney Disease Improving Global Outcomes (KDIGO) recommends long-acting GLP-1 receptor agonists for patients with type 2 diabetes mellitus (T2DM) and chronic kidney disease (CKD) who have not reached individualized glycemic targets despite using metformin and SGLT2i treatment, or who are unable to use those medications [35].",
+          "sourceBlock": "9d8553d2860d37bf6313f48a2059d590e9eb088284c16c6eff2f4e1a6631f42c",
+          "start": 2472,
+          "end": 2798
+        }
+      ]
+    },
+    {
+      "id": "ptf-benefit-and-trials",
+      "description": "Keep the summary benefit statement and requirement for more trials together.",
+      "source": "intechopen-1175051",
+      "parts": [
+        {
+          "page": 9,
+          "quote": "In summary, PTF has been shown to have renoprotective properties in individuals with chronic kidney disease. To find out if PTF might improve renal outcomes in individuals undergoing proven-effective treatments, more clinical trials are required."
+        }
+      ],
+      "verifiedParts": [
+        {
+          "id": "ptf-benefit-and-trials:0",
+          "source": "intechopen-1175051",
+          "page": 9,
+          "quote": "In summary, PTF has been shown to have renoprotective properties in individuals with chronic kidney disease. To find out if PTF might improve renal outcomes in individuals undergoing proven-effective treatments, more clinical trials are required.",
+          "sourceBlock": "26d59432222890595d9b2f2e9fcf3f19810d2c17840fea7a9ffa0c384038d7c1",
+          "start": 1397,
+          "end": 1643
+        }
+      ]
+    },
+    {
+      "id": "natural-products-benefit-and-caution",
+      "description": "Candidate cross-paragraph context link: section benefit claims versus its later organ-toxicity and safe-use concerns.",
+      "source": "intechopen-1175051",
+      "parts": [
+        {
+          "page": 11,
+          "quote": "Plants, algae, and fungi have been used as natural remedies throughout history [42]. Natural products are regarded as an acceptable, cost-effective, readily available, and relatively safe source of many active pharmacological chemicals [43]. Many medicinal plants and their extracts have already been shown to improve kidney function via antioxidant action, with concomitant advantages for inflammation and fibrosis. For preclinical research, in vitro and in vivo tests with natural product-based medicines show some significant therapeutic advantages."
+        },
+        {
+          "page": 12,
+          "quote": "There is no disagreement that natural products represent a significant untapped source of novel CKD therapy. Clinical and preclinical trials of plant extracts have occasionally shown benefits; however, some research has also shown that plant extracts can cause chronic organ dysfunction when administered over time due to the presence of toxic compounds. Natural products are frequently regarded as safer than standard drugs, and many of our current medications are developed from herbs. Nonetheless, several researchers are concerned about their safe use."
+        }
+      ],
+      "verifiedParts": [
+        {
+          "id": "natural-products-benefit-and-caution:0",
+          "source": "intechopen-1175051",
+          "page": 11,
+          "quote": "Plants, algae, and fungi have been used as natural remedies throughout history [42]. Natural products are regarded as an acceptable, cost-effective, readily available, and relatively safe source of many active pharmacological chemicals [43]. Many medicinal plants and their extracts have already been shown to improve kidney function via antioxidant action, with concomitant advantages for inflammation and fibrosis. For preclinical research, in vitro and in vivo tests with natural product-based medicines show some significant therapeutic advantages.",
+          "sourceBlock": "9a1b2e137cd08e2c30d3918fdd2a4e22f2ddfb890f2d80b4338b3ea8c497bfd5",
+          "start": 0,
+          "end": 552
+        },
+        {
+          "id": "natural-products-benefit-and-caution:1",
+          "source": "intechopen-1175051",
+          "page": 12,
+          "quote": "There is no disagreement that natural products represent a significant untapped source of novel CKD therapy. Clinical and preclinical trials of plant extracts have occasionally shown benefits; however, some research has also shown that plant extracts can cause chronic organ dysfunction when administered over time due to the presence of toxic compounds. Natural products are frequently regarded as safer than standard drugs, and many of our current medications are developed from herbs. Nonetheless, several researchers are concerned about their safe use.",
+          "sourceBlock": "c44d3d6bb7ce2606f99770d7a01abce24f9187f9058b1dba03d58f1f2102744d",
+          "start": 0,
+          "end": 556
+        }
+      ]
+    },
+    {
+      "id": "pd-benefit-and-involvement",
+      "description": "Keep proposed PD advantages and increased patient involvement together.",
+      "source": "intechopen-1175051",
+      "parts": [
+        {
+          "page": 13,
+          "quote": "Peritoneal dialysis is a more suggested procedure for patients than hemodialysis due to less physiological stress, does not require vascular access, and can be done at home, and the patients have more flexibility. Although this is the most suggested procedure, it still needs more patient involvement than in-center hemodialysis."
+        }
+      ],
+      "verifiedParts": [
+        {
+          "id": "pd-benefit-and-involvement:0",
+          "source": "intechopen-1175051",
+          "page": 13,
+          "quote": "Peritoneal dialysis is a more suggested procedure for patients than hemodialysis due to less physiological stress, does not require vascular access, and can be done at home, and the patients have more flexibility. Although this is the most suggested procedure, it still needs more patient involvement than in-center hemodialysis.",
+          "sourceBlock": "22077545de531a72cb7658c25be7713d03f0a1fd2bb077700f8bb9ec2713570e",
+          "start": 179,
+          "end": 508
+        }
+      ]
+    },
+    {
+      "id": "capd-population-dose-units",
+      "description": "Keep adult eligibility, approximate dialysate volume, unit and frequency together.",
+      "source": "intechopen-1175051",
+      "parts": [
+        {
+          "page": 13,
+          "quote": "Continuous ambulatory peritoneal dialysis (CAPD) that does not require a machine for exchange. For an adult, approximately 2 to 3 L of dialysate can be used four to five times per day. Dialysate is a glucose solution for the process of osmosis."
+        }
+      ],
+      "verifiedParts": [
+        {
+          "id": "capd-population-dose-units:0",
+          "source": "intechopen-1175051",
+          "page": 13,
+          "quote": "Continuous ambulatory peritoneal dialysis (CAPD) that does not require a machine for exchange. For an adult, approximately 2 to 3 L of dialysate can be used four to five times per day. Dialysate is a glucose solution for the process of osmosis.",
+          "sourceBlock": "63cf4e8de950cb6a2ddfd83eca23ecbbb5594710958e18dd9231d015ed8b4b6f",
+          "start": 0,
+          "end": 244
+        }
+      ]
+    }
+  ],
+  "results": [
+    {
+      "recipe": {
+        "version": "structure-bge-v1",
+        "scope": "whole-document"
+      },
+      "status": "failed",
+      "error": "SOURCE_BLOCK_EXCEEDS_EMBEDDING_LIMIT"
+    },
+    {
+      "recipe": {
+        "version": "experimental-v2",
+        "strategy": "fixed",
+        "childTokens": 480,
+        "parentTokens": 2000,
+        "overlapTokens": 70,
+        "normalization": "whitespace-v1",
+        "embeddingIdentity": "local:BAAI/bge-base-en-v1.5:a5beb1e3e68b9ab74eb54cfd186867f64f240e1a:cls:l2:v1",
+        "semanticThreshold": 0.65
+      },
+      "status": "audited",
+      "checks": [
+        {
+          "id": "glp-uncertainty",
+          "description": "Keep the proposed benefit beside the explicit lack-of-solid-data qualifier.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "glp-eligibility",
+          "description": "Keep T2DM/CKD eligibility and the metformin/SGLT2i target-or-intolerance conditions in one statement.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "ptf-benefit-and-trials",
+          "description": "Keep the summary benefit statement and requirement for more trials together.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "natural-products-benefit-and-caution",
+          "description": "Candidate cross-paragraph context link: section benefit claims versus its later organ-toxicity and safe-use concerns.",
+          "wholeContextInSingleChild": false,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "pd-benefit-and-involvement",
+          "description": "Keep proposed PD advantages and increased patient involvement together.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "capd-population-dose-units",
+          "description": "Keep adult eligibility, approximate dialysate volume, unit and frequency together.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        }
+      ]
+    },
+    {
+      "recipe": {
+        "version": "experimental-v2",
+        "strategy": "recursive",
+        "childTokens": 480,
+        "parentTokens": 2000,
+        "overlapTokens": 70,
+        "normalization": "whitespace-v1",
+        "embeddingIdentity": "local:BAAI/bge-base-en-v1.5:a5beb1e3e68b9ab74eb54cfd186867f64f240e1a:cls:l2:v1",
+        "semanticThreshold": 0.65
+      },
+      "status": "audited",
+      "checks": [
+        {
+          "id": "glp-uncertainty",
+          "description": "Keep the proposed benefit beside the explicit lack-of-solid-data qualifier.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "glp-eligibility",
+          "description": "Keep T2DM/CKD eligibility and the metformin/SGLT2i target-or-intolerance conditions in one statement.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "ptf-benefit-and-trials",
+          "description": "Keep the summary benefit statement and requirement for more trials together.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "natural-products-benefit-and-caution",
+          "description": "Candidate cross-paragraph context link: section benefit claims versus its later organ-toxicity and safe-use concerns.",
+          "wholeContextInSingleChild": false,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "pd-benefit-and-involvement",
+          "description": "Keep proposed PD advantages and increased patient involvement together.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "capd-population-dose-units",
+          "description": "Keep adult eligibility, approximate dialysate volume, unit and frequency together.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        }
+      ]
+    },
+    {
+      "recipe": {
+        "version": "experimental-v2",
+        "strategy": "hierarchical",
+        "childTokens": 480,
+        "parentTokens": 2000,
+        "overlapTokens": 70,
+        "normalization": "whitespace-v1",
+        "embeddingIdentity": "local:BAAI/bge-base-en-v1.5:a5beb1e3e68b9ab74eb54cfd186867f64f240e1a:cls:l2:v1",
+        "semanticThreshold": 0.65
+      },
+      "status": "failed",
+      "error": "SOURCE_BLOCK_EXCEEDS_EMBEDDING_LIMIT"
+    },
+    {
+      "recipe": {
+        "version": "experimental-v2",
+        "strategy": "semantic",
+        "childTokens": 480,
+        "parentTokens": 2000,
+        "overlapTokens": 70,
+        "normalization": "whitespace-v1",
+        "embeddingIdentity": "local:BAAI/bge-base-en-v1.5:a5beb1e3e68b9ab74eb54cfd186867f64f240e1a:cls:l2:v1",
+        "semanticThreshold": 0.65
+      },
+      "status": "failed",
+      "error": "SOURCE_BLOCK_EXCEEDS_EMBEDDING_LIMIT"
+    },
+    {
+      "recipe": {
+        "version": "experimental-v3",
+        "strategy": "hierarchical",
+        "childTokens": 480,
+        "parentTokens": 2000,
+        "overlapTokens": 70,
+        "normalization": "whitespace-v1",
+        "embeddingIdentity": "local:BAAI/bge-base-en-v1.5:a5beb1e3e68b9ab74eb54cfd186867f64f240e1a:cls:l2:v1",
+        "semanticThreshold": 0.65
+      },
+      "status": "audited",
+      "checks": [
+        {
+          "id": "glp-uncertainty",
+          "description": "Keep the proposed benefit beside the explicit lack-of-solid-data qualifier.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "glp-eligibility",
+          "description": "Keep T2DM/CKD eligibility and the metformin/SGLT2i target-or-intolerance conditions in one statement.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "ptf-benefit-and-trials",
+          "description": "Keep the summary benefit statement and requirement for more trials together.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "natural-products-benefit-and-caution",
+          "description": "Candidate cross-paragraph context link: section benefit claims versus its later organ-toxicity and safe-use concerns.",
+          "wholeContextInSingleChild": false,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "pd-benefit-and-involvement",
+          "description": "Keep proposed PD advantages and increased patient involvement together.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "capd-population-dose-units",
+          "description": "Keep adult eligibility, approximate dialysate volume, unit and frequency together.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        }
+      ]
+    },
+    {
+      "recipe": {
+        "version": "experimental-v3",
+        "strategy": "semantic",
+        "childTokens": 480,
+        "parentTokens": 2000,
+        "overlapTokens": 70,
+        "normalization": "whitespace-v1",
+        "embeddingIdentity": "local:BAAI/bge-base-en-v1.5:a5beb1e3e68b9ab74eb54cfd186867f64f240e1a:cls:l2:v1",
+        "semanticThreshold": 0.65
+      },
+      "status": "audited",
+      "checks": [
+        {
+          "id": "glp-uncertainty",
+          "description": "Keep the proposed benefit beside the explicit lack-of-solid-data qualifier.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "glp-eligibility",
+          "description": "Keep T2DM/CKD eligibility and the metformin/SGLT2i target-or-intolerance conditions in one statement.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "ptf-benefit-and-trials",
+          "description": "Keep the summary benefit statement and requirement for more trials together.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "natural-products-benefit-and-caution",
+          "description": "Candidate cross-paragraph context link: section benefit claims versus its later organ-toxicity and safe-use concerns.",
+          "wholeContextInSingleChild": false,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "pd-benefit-and-involvement",
+          "description": "Keep proposed PD advantages and increased patient involvement together.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        },
+        {
+          "id": "capd-population-dose-units",
+          "description": "Keep adult eligibility, approximate dialysate volume, unit and frequency together.",
+          "wholeContextInSingleChild": true,
+          "wholeContextInSingleParent": true
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "Checks co-location of selected exact source spans, not medical completeness",
+    "Cross-paragraph context relationships are candidate review annotations, not clinically validated dependencies",
+    "Parent co-location is not evidence that child-only retrieval returns that context",
+    "No recipe was retuned after this audit"
+  ]
+}

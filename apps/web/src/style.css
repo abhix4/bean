@@ -2,7 +2,8 @@
 
 :root {
   color-scheme: light;
-  font-family: 'DM Sans', sans-serif;
+  --font-ui: 'Satoshi', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-ui);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   --type-display: 2.75rem;
@@ -73,7 +74,7 @@ textarea {
   background: linear-gradient(145deg, #a78acb, #755b9a);
   box-shadow: 0 4px 10px #795da933;
   color: #fff;
-  font-family: Manrope, sans-serif;
+  font-family: var(--font-ui);
   font-size: var(--type-label);
   font-weight: 700;
   line-height: 1;
@@ -88,7 +89,7 @@ textarea {
 .kidney-main h2,
 .kidney-main h3 {
   color: #382e43;
-  font-family: Manrope, 'DM Sans', sans-serif !important;
+  font-family: var(--font-ui) !important;
   letter-spacing: -0.7px !important;
 }
 
@@ -129,7 +130,7 @@ textarea {
   box-shadow: 0 8px 18px #795da933;
   color: #fff;
   content: 'B';
-  font-family: Manrope, sans-serif;
+  font-family: var(--font-ui);
   font-size: var(--type-subtitle);
   font-weight: 700;
 }
@@ -240,7 +241,7 @@ textarea {
 .kidney-auth [data-ui='brand'] {
   margin-bottom: 4px !important;
   color: #392d46;
-  font-family: Manrope, sans-serif !important;
+  font-family: var(--font-ui) !important;
   font-size: var(--type-subtitle) !important;
   font-weight: 750 !important;
   letter-spacing: -0.65px !important;
@@ -323,7 +324,7 @@ textarea {
 
 .kidney-auth h1 {
   color: #392d46 !important;
-  font-family: Manrope, sans-serif !important;
+  font-family: var(--font-ui) !important;
   font-size: var(--type-display) !important;
   font-weight: 650 !important;
   letter-spacing: -1.15px !important;
@@ -453,7 +454,7 @@ body {
 
 .kidney-auth [data-ui='brand'] {
   color: #292929;
-  font-family: Manrope, sans-serif;
+  font-family: var(--font-ui);
 }
 
 .kidney-brand-mark {
@@ -2185,13 +2186,13 @@ body {
   --bean-muted: #737373;
   --bean-line: #e9e9e9;
   --bean-surface: #f5f5f5;
-  font-family: 'DM Sans', Arial, sans-serif;
+  font-family: var(--font-ui);
 }
 .kidney-main h1,
 .kidney-main h2,
 .kidney-main h3,
 .kidney-main h4 {
-  font-family: 'DM Sans', Arial, sans-serif !important;
+  font-family: var(--font-ui) !important;
   color: var(--bean-ink);
   letter-spacing: -0.5px !important;
 }
@@ -2489,8 +2490,13 @@ body {
   padding: 0 8px;
 }
 .kidney-nav .bean-mascot {
-  width: 38px;
-  height: 38px;
+  box-sizing: border-box;
+  width: 52px;
+  height: 52px;
+  padding: 2px;
+  border: 2px solid #dfe4d7;
+  border-radius: 16px;
+  background: #fff;
 }
 
 .kidney-main .kidney-chat-recovery {
@@ -2917,5 +2923,379 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .bean-chat-thinking svg {
     animation: none;
+  }
+}
+
+/* Document review: a clear decision per item and a persistent final action. */
+.bean-review-progress {
+  margin: 22px 0 14px;
+  padding: 18px;
+  border: 1px solid #dce6d7;
+  border-radius: 18px;
+  background: #f2f6ee;
+  color: #364b30;
+}
+.bean-review-progress-heading {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.bean-review-progress-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: #e3ecd9;
+}
+.bean-review-progress strong {
+  font-size: 15px;
+  font-weight: 650;
+}
+.bean-review-progress p {
+  margin: 5px 0 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #63735c;
+}
+.bean-review-progress progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  appearance: none;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #dfe7d9;
+}
+.bean-review-progress progress::-webkit-progress-bar {
+  background: #dfe7d9;
+}
+.bean-review-progress progress::-webkit-progress-value {
+  background: #627f58;
+  border-radius: 8px;
+}
+.bean-review-progress progress::-moz-progress-bar {
+  background: #627f58;
+}
+.bean-review-progress-counts {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 11px;
+  color: #63735c;
+}
+.bean-review-filters {
+  display: flex;
+  gap: 5px;
+  padding: 5px;
+  margin: 14px 0;
+  border-radius: 13px;
+  background: #eef1eb;
+}
+.bean-review-filters button,
+.bean-medical .bean-review-filters button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 42px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 11px;
+  color: #67735e;
+  cursor: pointer;
+}
+.bean-review-filters button[aria-pressed='true'],
+.bean-medical .bean-review-filters button[aria-pressed='true'] {
+  background: white;
+  color: #314b29;
+  box-shadow: 0 1px 4px #26391b12;
+}
+.bean-review-filters span {
+  font-size: 10px;
+  background: #e7ecdf;
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+.bean-review-item {
+  transition: border-color 150ms;
+}
+.bean-review-item[data-review-state='accepted'],
+.bean-review-item[data-review-state='corrected'],
+.bean-review-item[data-review-state='saved'] {
+  border-color: #aac39a;
+  box-shadow: inset 3px 0 #7c9b6a;
+}
+.bean-review-item[data-review-state='rejected'] {
+  background: #f5f5f1;
+  border-style: dashed;
+}
+.bean-review-save {
+  position: static;
+  z-index: 15;
+  padding: 16px;
+  margin: 20px 0;
+  border: 1px solid #d8e2d0;
+  border-radius: 17px;
+  background: #fffffffa;
+  box-shadow: 0 -5px 25px #34452b10;
+  backdrop-filter: blur(12px);
+}
+.bean-review-save-heading {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.bean-review-save-heading strong {
+  font-size: 14px;
+  color: #364b30;
+}
+.bean-review-save-heading span {
+  font-size: 11px;
+  color: #6d7a64;
+}
+.bean-review-save > p {
+  font-size: 11px;
+  line-height: 1.6;
+  color: #7b6850;
+  margin: 8px 0;
+}
+.bean-medical .bean-review-save > button {
+  width: 100%;
+  margin-top: 10px;
+  min-height: 46px;
+}
+.bean-review-save input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.bean-review-dose {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f4f6ef;
+}
+.bean-review-dose strong {
+  color: #3c5035;
+  font-size: 18px;
+}
+.bean-review-dose span {
+  color: #66735e;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.bean-review-edit > summary,
+.bean-lab-edit > summary {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.bean-review-item button {
+  min-height: 42px;
+}
+.bean-review-item button:focus-visible,
+.bean-review-filters button:focus-visible {
+  outline: 2px solid #627f58;
+  outline-offset: 3px;
+}
+@media (max-height: 650px) {
+  .bean-review-save {
+    position: static;
+  }
+}
+.bean-document-preview {
+  width: min(800px, calc(100vw - 24px));
+  height: min(820px, 90dvh);
+  max-width: calc(100vw - 24px);
+  max-height: 90dvh;
+  margin: auto;
+  padding: 0;
+  border: 1px solid #dce5d4;
+  border-radius: 18px;
+  background: #fff;
+  color: #384a31;
+  box-shadow: 0 20px 80px #17261140;
+}
+.bean-document-preview[open] {
+  display: flex;
+  flex-direction: column;
+}
+.bean-document-preview::backdrop {
+  background: #1e2b1cd9;
+  backdrop-filter: blur(3px);
+}
+.bean-document-preview header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+}
+.bean-document-preview header div {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.bean-document-preview header strong {
+  font-size: 15px;
+}
+.bean-document-preview header span {
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  color: #718168;
+}
+.bean-document-preview header button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border: 1px solid #dce5d4;
+  border-radius: 10px;
+  background: #f3f6ef;
+  cursor: pointer;
+}
+.bean-document-preview-content {
+  flex: 1;
+  min-height: 0;
+  background: #edf0e8;
+  overflow: auto;
+}
+.bean-document-preview iframe {
+  width: 100%;
+  height: 100%;
+  min-height: 300px;
+  border: 0;
+}
+.bean-document-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.bean-document-preview footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  font-size: 11px;
+  color: #718168;
+}
+.bean-document-preview footer a {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: #46653a;
+  min-height: 36px;
+}
+.bean-review-item .bean-lab-result-value {
+  margin: 16px 0 7px;
+  font-size: 28px !important;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #354b2f;
+}
+.bean-review-item .bean-lab-result-value span {
+  font-size: 13px;
+  font-weight: 400;
+  color: #74806b;
+}
+.bean-review-blocker {
+  padding: 12px;
+  margin: 12px 0;
+  border-radius: 10px;
+  background: #fbebe5;
+  color: #96563c;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.bean-review-warning {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #faf4e8;
+  color: #826b47;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.bean-review-warning summary {
+  cursor: pointer;
+}
+.bean-review-warning p {
+  margin: 8px 0 0;
+}
+.bean-review-manage > summary {
+  color: #7c8675;
+  font-size: 12px;
+  cursor: pointer;
+  min-height: 40px;
+}
+.bean-review-filters button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.bean-review-continue {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  margin-top: 6px;
+  color: #426338;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#document-review-save {
+  scroll-margin-top: 20px;
+}
+
+.bean-records-tabs {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.bean-home-quick-actions button {
+  min-height: 92px;
+  padding: 11px 6px;
+  border: 1px solid #ededed;
+  border-radius: 14px;
+  background: #fff;
+  color: #454545 !important;
+  line-height: 1.4;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 140ms ease;
+}
+.bean-home-quick-actions button:hover {
+  border-color: #d8e0d4;
+  background: #f8faf6 !important;
+}
+.bean-home-quick-actions button:active {
+  transform: translateY(1px);
+}
+.kidney-latest-labs {
+  border: 0 !important;
+  border-radius: 12px;
+  background: transparent !important;
+  color: inherit;
+  font: inherit;
+}
+.kidney-latest-labs:hover {
+  background: #f7f7f7 !important;
+}
+@media (max-width: 360px) {
+  .bean-records-tabs button {
+    padding-right: 2px;
+    padding-left: 2px;
+    font-size: 11px !important;
   }
 }

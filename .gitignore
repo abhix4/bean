@@ -5,3 +5,9 @@ dist/
 .env
 .env.local
 .env.*.local
+.venv/
+__pycache__/
+.pytest_cache/
+services/document-parser/data/
+
+.bean-knowledge/

@@ -10,6 +10,8 @@ import {
   ExternalLink,
   X,
 } from 'lucide-react';
+import { DocumentPreview } from '../review/DocumentPreview';
+import { ReviewProgress } from '../review/ReviewProgress';
 import { authHeaders } from '../../auth/firebase';
 import {
   biomarkerSuggestions,
@@ -21,11 +23,12 @@ import type {
   ExtractionDto,
 } from '../../../../../packages/shared/src/reports';
 const button =
-  'inline-flex min-h-[40px] items-center justify-center gap-[7px] rounded-[9px] border border-[#dce5d5] px-[12px] py-[9px] text-[length:var(--type-label)] text-[#607756] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
-const primary = button + ' bg-[#627f58] text-white border-[#627f58]';
+  'stitch-button inline-flex min-h-[40px] items-center justify-center gap-[7px] rounded-[9px] border border-[#dce5d5] px-[12px] py-[9px] text-[length:var(--type-label)] text-[#607756] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
+const primary = button + ' stitch-primary bg-[#627f58] text-white border-[#627f58]';
 const field =
   'block w-full min-w-0 rounded-[8px] border border-[#dfe5d8] bg-white p-[10px] text-[length:var(--type-label)] text-[#485640] mt-[6px]';
-const card = 'rounded-[14px] border border-[#e2e9dc] bg-white p-[16px]';
+const card =
+  'stitch-report-card rounded-[14px] border border-[#e2e9dc] bg-white p-[16px]';
 class ReportRequestError extends Error {
   constructor(
     public code: string | undefined,
@@ -48,12 +51,13 @@ async function request<T>(path: string, init?: RequestInit) {
   });
   const body = (await r.json()) as {
     data: T;
-    error?: { code?: string; message: string };
+    error?: { code?: string; message: string; referenceId?: string };
   };
   if (!r.ok)
     throw new ReportRequestError(
       body.error?.code,
-      body.error?.message || 'The report request failed. Please retry.',
+      (body.error?.message || 'The report request failed. Please retry.') +
+        (body.error?.referenceId ? ` Reference: ${body.error.referenceId}.` : ''),
     );
   return body.data;
 }
@@ -98,7 +102,7 @@ export function ReportsSection({
         data: ReportDto[];
         meta: { hasMore: boolean };
         config: typeof caps;
-        error?: { code?: string; message: string };
+        error?: { code?: string; message: string; referenceId?: string };
       };
       if (!r.ok) throw Error(body.error?.message || 'Unable to load reports');
       setReports((old) => (next === 1 ? body.data : [...old, ...body.data]));
@@ -224,9 +228,9 @@ export function ReportsSection({
         </button>
       </div>
       <p className="text-[length:var(--type-label)] leading-[1.8] text-[#8a9681]">
-        PDF, JPEG or PNG · up to {Math.floor(caps.maxBytes / 1024 / 1024)} MB ·{' '}
-        {caps.maxPages} PDF pages. Documents stay private. Extraction requires a separate
-        consent step.
+        Upload a lab report to review its results. PDF, JPEG or PNG · up to{' '}
+        {Math.floor(caps.maxBytes / 1024 / 1024)} MB · {caps.maxPages} PDF pages.
+        Documents stay private. Extraction requires a separate consent step.
       </p>
       <input
         ref={picker}
@@ -439,6 +443,8 @@ function ReportDetail({
     [password, setPassword] = useState(''),
     [passwordRequired, setPasswordRequired] = useState(false),
     [ack, setAck] = useState(false),
+    [filter, setFilter] = useState<'all' | 'pending' | 'approved'>('all'),
+    [editing, setEditing] = useState<string[]>([]),
     [original, setOriginal] = useState(''),
     [sourcePage, setSourcePage] = useState(1),
     [deleteMode, setDeleteMode] = useState<'keep' | 'delete'>('keep'),
@@ -466,7 +472,7 @@ function ReportDetail({
         const body = (await r.json()) as {
           data: ExtractionDto[];
           meta: { hasMore: boolean };
-          error?: { code?: string; message: string };
+          error?: { code?: string; message: string; referenceId?: string };
         };
         if (!r.ok)
           throw Error(body.error?.message || 'Unable to load extracted measurements');
@@ -547,7 +553,7 @@ function ReportDetail({
       </p>
     );
   return (
-    <section className="mt-[20px] min-w-0" aria-label="Report review">
+    <section className="mt-[20px] min-w-0 stitch-review-sheet" aria-label="Report review">
       <datalist id="report-biomarker-suggestions">
         {biomarkerSuggestions.map(({ name, category }) => (
           <option key={name} value={name} label={category} />
@@ -570,9 +576,15 @@ function ReportDetail({
       )}
       {report && (
         <>
-          <h2 className="break-words font-[family-name:Manrope] text-[length:var(--type-subtitle)]">
+          <div className="stitch-review-heading">
+            <h2>Lab review</h2>
+            <span className="stitch-draft-badge">
+              {report.status === 'completed' ? 'Saved' : 'Draft'}
+            </span>
+          </div>
+          <h3 className="stitch-review-filename break-words font-[family-name:var(--font-ui)] text-[length:var(--type-subtitle)]">
             {report.originalFilename}
-          </h2>
+          </h3>
           <p className="my-[9px] text-[length:var(--type-label)] text-[#8a9681]">
             {report.laboratoryName || 'Laboratory not yet identified'} ·{' '}
             {report.reportDate || 'Report date not yet identified'}
@@ -604,40 +616,14 @@ function ReportDetail({
             )}
           </div>
           {original && (
-            <div className={card + ' mt-[14px]'}>
-              <div className="mb-[10px] flex items-center justify-between">
-                <span className="text-[length:var(--type-label)]">
-                  Original · page {sourcePage}
-                </span>
-                <button
-                  className={button}
-                  aria-label="Close original"
-                  onClick={() => setOriginal('')}
-                >
-                  <X size={14} />
-                </button>
-              </div>
-              {report.mimeType === 'application/pdf' ? (
-                <>
-                  <iframe
-                    title="Original medical report"
-                    sandbox="allow-same-origin"
-                    src={original + '#page=' + sourcePage + '&view=FitH'}
-                    className="h-[380px] w-full max-w-full rounded-[8px] border-0"
-                  />
-                  <p className="mt-[8px] text-[length:var(--type-label)] text-[#8a9681]">
-                    PDF preview depends on your browser. If unavailable, download the
-                    original to inspect it in your document viewer.
-                  </p>
-                </>
-              ) : (
-                <img
-                  src={original}
-                  alt="Original medical report"
-                  className="max-h-[65dvh] w-full object-contain"
-                />
-              )}
-            </div>
+            <DocumentPreview
+              url={original}
+              mime={report.mimeType}
+              filename={report.originalFilename}
+              title="Original medical report"
+              page={sourcePage}
+              onClose={() => setOriginal('')}
+            />
           )}
           {report.documentWarnings.map((w, index) => (
             <p
@@ -652,8 +638,8 @@ function ReportDetail({
               className="my-[20px] text-[length:var(--type-label)] text-[#8a9681]"
               role="status"
             >
-              Extracting printed measurements… This can take up to a minute. Refreshing
-              does not create another extraction.
+              Extracting printed measurements… Larger documents can take a few minutes.
+              Refreshing does not create another extraction.
             </p>
           )}
           {report.storageState === 'stored' &&
@@ -671,9 +657,9 @@ function ReportDetail({
                     Extract, then review
                   </h3>
                   <p className="mt-[8px] text-[length:var(--type-label)] leading-[1.8] text-[#8a9681]">
-                    Gemini will process the entire selected document. Results can be
-                    wrong. Nothing enters your laboratory history until you review and
-                    confirm it.
+                    {report.processingProvider || 'The selected AI provider'} will process
+                    the entire selected document. Results can be wrong. Nothing enters
+                    your laboratory history until you review and confirm it.
                   </p>
                   <label className="my-[14px] flex items-start gap-[8px] text-[length:var(--type-label)] leading-[1.7]">
                     <input
@@ -682,7 +668,9 @@ function ReportDetail({
                       checked={consent}
                       onChange={(e) => setConsent(e.target.checked)}
                     />
-                    I consent to sending this document to Gemini for extraction.
+                    I consent to sending this document to{' '}
+                    {report.processingProvider || 'the selected AI provider'} for
+                    extraction.
                   </label>
                   {passwordRequired && (
                     <label className="mb-[14px] block text-[length:var(--type-label)]">
@@ -697,7 +685,8 @@ function ReportDetail({
                         onChange={(e) => setPassword(e.target.value)}
                       />
                       <span className="mt-[6px] block text-[length:var(--type-label)] text-[#8a9681]">
-                        Used only for this extraction; never saved or sent to Gemini.
+                        Used only for this extraction; never saved or sent to the AI
+                        provider.
                       </span>
                     </label>
                   )}
@@ -706,16 +695,21 @@ function ReportDetail({
                     disabled={busy || !consent || (passwordRequired && !password)}
                     onClick={() =>
                       void action(async () => {
-                        await request('reports/' + id + '/extract', {
-                          method: 'POST',
-                          body: JSON.stringify({
-                            consent: true,
-                            ...(passwordRequired ? { password } : {}),
-                          }),
-                        });
+                        const started = await request<ReportDto>(
+                          'reports/' + id + '/extract',
+                          {
+                            method: 'POST',
+                            body: JSON.stringify({
+                              consent: true,
+                              ...(passwordRequired ? { password } : {}),
+                            }),
+                          },
+                        );
                         await load();
                         setNotice(
-                          'Extraction is ready. Compare every measurement with the original.',
+                          started.status === 'processing'
+                            ? 'Extraction is queued. Keep this page open or refresh to check progress.'
+                            : 'Extraction is ready. Compare every measurement with the original.',
                         );
                       })
                     }
@@ -740,64 +734,144 @@ function ReportDetail({
           )}
           {items.length > 0 && (
             <>
-              <h3 className="mb-[12px] mt-[24px] text-[length:var(--type-label)] font-semibold">
-                Review measurements
-              </h3>
-              <p className="mb-[14px] text-[length:var(--type-label)] leading-[1.8] text-[#8a9681]">
-                Extraction is a draft, not a verified medical interpretation. Correct
-                fields first, then accept or reject each item.
-              </p>
-              <div className="space-y-[14px]">
-                {items.map((item) => (
-                  <ReviewItem
-                    key={item.id + ':' + item.revision}
-                    item={item}
-                    busy={busy}
-                    selected={!!selection[item.id]}
-                    select={(value) =>
-                      setSelection((old) => ({ ...old, [item.id]: value }))
-                    }
-                    source={() => void viewOriginal(item.effective.sourcePage || 1)}
-                    viewLab={() =>
-                      item.confirmedLabResultId && onLabRecord(item.confirmedLabResultId)
-                    }
-                    save={async (body) => {
-                      await action(async () => {
-                        await request(`reports/${id}/extractions/${item.id}`, {
-                          method: 'PATCH',
-                          body: JSON.stringify(body),
-                        });
-                        await load();
-                      });
-                    }}
-                  />
+              <ReviewProgress
+                total={items.length}
+                reviewed={
+                  items.filter(
+                    (row) => row.reviewStatus !== 'pending' || !!row.confirmedLabResultId,
+                  ).length
+                }
+                approved={selected.length}
+                saved={
+                  items.every(
+                    (row) =>
+                      !!row.confirmedLabResultId || row.reviewStatus === 'rejected',
+                  ) && report.status === 'completed'
+                }
+              />
+              <div className="bean-review-filters" aria-label="Filter measurements">
+                {(['all', 'pending', 'approved'] as const).map((value) => (
+                  <button
+                    key={value}
+                    aria-pressed={filter === value}
+                    disabled={busy || editing.length > 0}
+                    onClick={() => setFilter(value)}
+                  >
+                    {value === 'all'
+                      ? 'All results'
+                      : value === 'pending'
+                        ? 'Needs review'
+                        : 'Approved'}
+                    <span>
+                      {
+                        items.filter(
+                          (row) =>
+                            value === 'all' ||
+                            (value === 'pending'
+                              ? row.reviewStatus === 'pending' &&
+                                !row.confirmedLabResultId
+                              : ['accepted', 'corrected'].includes(row.reviewStatus) ||
+                                !!row.confirmedLabResultId),
+                        ).length
+                      }
+                    </span>
+                  </button>
                 ))}
               </div>
-              <div className={card + ' my-[20px]'}>
-                <label className="flex items-start gap-[8px] text-[length:var(--type-label)] leading-[1.8]">
-                  <input
-                    className="mt-[5px] size-[15px] shrink-0 accent-[#627f58]"
-                    type="checkbox"
-                    checked={ack}
-                    onChange={(e) => setAck(e.target.checked)}
-                  />
-                  I compared selected measurements with the original and reviewed any
-                  source, duplicate or date warnings.
-                </label>
-                <button
-                  className={primary + ' mt-[15px] w-full'}
-                  disabled={
-                    busy ||
-                    !ack ||
-                    (!selected.length &&
-                      !items.every((row) => row.reviewStatus === 'rejected'))
-                  }
-                  onClick={() =>
-                    setConfirmation({
-                      message: selected.length
-                        ? `Save ${selected.length} selected measurements to your laboratory records?`
-                        : 'Finish review with all measurements rejected?',
-                      run: async () => {
+              <p className="mb-[14px] text-[length:var(--type-label)] leading-[1.8] text-[#8a9681]">
+                Compare each result with the original. Edit anything incorrect, then
+                approve it. Leave out results you do not want to save.
+              </p>
+              <div className="space-y-[14px]">
+                {items
+                  .filter(
+                    (row) =>
+                      filter === 'all' ||
+                      (filter === 'pending'
+                        ? row.reviewStatus === 'pending' && !row.confirmedLabResultId
+                        : ['accepted', 'corrected'].includes(row.reviewStatus) ||
+                          !!row.confirmedLabResultId),
+                  )
+                  .map((item) => (
+                    <ReviewItem
+                      key={item.id + ':' + item.revision}
+                      item={item}
+                      busy={busy}
+                      selected={!!selection[item.id]}
+                      select={(value) => {
+                        setSelection((old) => ({ ...old, [item.id]: value }));
+                        setAck(false);
+                      }}
+                      onEditing={(dirty) => {
+                        setEditing((old) =>
+                          dirty
+                            ? old.includes(item.id)
+                              ? old
+                              : [...old, item.id]
+                            : old.includes(item.id)
+                              ? old.filter((key) => key !== item.id)
+                              : old,
+                        );
+                        if (dirty) setAck(false);
+                      }}
+                      source={() => void viewOriginal(item.effective.sourcePage || 1)}
+                      viewLab={() =>
+                        item.confirmedLabResultId &&
+                        onLabRecord(item.confirmedLabResultId)
+                      }
+                      save={async (body) => {
+                        await action(async () => {
+                          await request(`reports/${id}/extractions/${item.id}`, {
+                            method: 'PATCH',
+                            body: JSON.stringify(body),
+                          });
+                          setSelection((old) => ({
+                            ...old,
+                            [item.id]: ['accepted', 'corrected'].includes(
+                              (body as { reviewStatus: string }).reviewStatus,
+                            ),
+                          }));
+                          setEditing((old) => old.filter((key) => key !== item.id));
+                          setAck(false);
+                          await load();
+                        });
+                      }}
+                    />
+                  ))}
+              </div>
+              {!items.every((row) => !!row.confirmedLabResultId) && (
+                <div className="bean-review-save" id="document-review-save">
+                  <div className="bean-review-save-heading">
+                    <strong>
+                      {selected.length} {selected.length === 1 ? 'result' : 'results'}{' '}
+                      ready to save
+                    </strong>
+                    <span>Nothing is added until you save.</span>
+                  </div>
+                  {!!editing.length && (
+                    <p role="status">Save or approve your edits before continuing.</p>
+                  )}
+                  <label className="flex items-start gap-[8px] text-[length:var(--type-label)] leading-[1.8]">
+                    <input
+                      className="mt-[5px] size-[15px] shrink-0 accent-[#627f58]"
+                      type="checkbox"
+                      checked={ack}
+                      onChange={(e) => setAck(e.target.checked)}
+                    />
+                    I compared selected measurements with the original and reviewed any
+                    source, duplicate or date warnings.
+                  </label>
+                  <button
+                    className={primary + ' mt-[15px] w-full'}
+                    disabled={
+                      busy ||
+                      editing.length > 0 ||
+                      !ack ||
+                      (!selected.length &&
+                        !items.every((row) => row.reviewStatus === 'rejected'))
+                    }
+                    onClick={() =>
+                      void action(async () => {
                         const result = await request<{ saved: unknown[] }>(
                           'reports/' + id + '/confirm',
                           {
@@ -811,21 +885,22 @@ function ReportDetail({
                         );
                         await load();
                         onRecordsChanged();
+                        setAck(false);
                         setNotice(
-                          `${result.saved.length} selected measurements confirmed. Previously saved entries were not duplicated.`,
+                          `${result.saved.length} results saved to your laboratory records.`,
                         );
-                      },
-                    })
-                  }
-                >
-                  <Check size={15} />
-                  {busy
-                    ? 'Saving…'
-                    : selected.length
-                      ? `Confirm ${selected.length} selected measurements`
-                      : 'Finish review'}
-                </button>
-              </div>
+                      })
+                    }
+                  >
+                    <Check size={15} />
+                    {busy
+                      ? 'Saving…'
+                      : selected.length
+                        ? `Save ${selected.length} ${selected.length === 1 ? 'result' : 'results'}`
+                        : 'Finish review'}
+                  </button>
+                </div>
+              )}
             </>
           )}
           {report.storageState !== 'stored' && report.storageState !== 'deleting' && (
@@ -834,7 +909,8 @@ function ReportDetail({
               this recovery record.
             </p>
           )}
-          <div className="mt-[28px] border-t border-[#e3e9da] pt-[18px]">
+          <details className="mt-[28px] border-t border-[#e3e9da] pt-[18px] bean-review-manage">
+            <summary>Manage report</summary>
             <label className="block text-[length:var(--type-label)] text-[#8a9681]">
               When deleting this report
               <select
@@ -871,7 +947,7 @@ function ReportDetail({
               <Trash2 size={14} />
               {report.storageState === 'deleting' ? 'Retry deletion' : 'Delete report'}
             </button>
-          </div>
+          </details>
         </>
       )}
       {confirmation && (
@@ -918,6 +994,7 @@ function ReviewItem({
   selected,
   select,
   source,
+  onEditing,
   viewLab,
   save,
 }: {
@@ -926,10 +1003,14 @@ function ReviewItem({
   selected: boolean;
   select: (value: boolean) => void;
   source: () => void;
+  onEditing: (dirty: boolean) => void;
   viewLab: () => void;
   save: (body: unknown) => Promise<void>;
 }) {
   const value = item.effective;
+  const suggestions = item.original.advisorySuggestions;
+  const suggestedUnit = suggestions?.unit;
+  const suggestedSpecimen = suggestions?.specimenType;
   const [marker, setMarker] = useState(value.biomarker || ''),
     [raw, setRaw] = useState(value.rawValue || ''),
     [unit, setUnit] = useState(value.originalUnit || ''),
@@ -937,7 +1018,10 @@ function ReviewItem({
     [specimen, setSpecimen] = useState(value.specimenType?.toLowerCase() || ''),
     [editSpecimen, setEditSpecimen] = useState(false);
   const supported = knownMarker(marker),
-    units = supported ? labUnits[supported] : [];
+    units = supported ? labUnits[supported] : [],
+    hasAvailableSuggestion =
+      (!value.originalUnit && suggestions?.unit) ||
+      (!value.specimenType && suggestions?.specimenType);
   const locked = !!item.confirmedLabResultId;
   const dirty =
     marker !== (value.biomarker || '') ||
@@ -945,12 +1029,19 @@ function ReviewItem({
     unit !== (value.originalUnit || '') ||
     date !== (value.measurementDate || '') ||
     specimen !== (value.specimenType?.toLowerCase() || '');
+  useEffect(() => {
+    onEditing(dirty);
+  }, [dirty, onEditing]);
   function edit(update: () => void) {
     update();
     select(false);
   }
   return (
-    <article className={card} data-testid="extraction-item">
+    <article
+      className={card + ' bean-review-item'}
+      data-testid="extraction-item"
+      data-review-state={locked ? 'saved' : item.reviewStatus}
+    >
       <div className="flex items-start justify-between gap-[10px]">
         <div>
           <h4 className="text-[length:var(--type-label)] font-medium">
@@ -959,7 +1050,13 @@ function ReviewItem({
               'Unrecognized measurement'}
           </h4>
           <span className="mt-[5px] block text-[length:var(--type-label)] text-[#8a9681]">
-            {locked ? 'Saved to Records' : item.reviewStatus}
+            {locked
+              ? 'Saved to Records'
+              : item.reviewStatus === 'pending'
+                ? 'Needs review'
+                : item.reviewStatus === 'rejected'
+                  ? 'Left out'
+                  : 'Approved'}
           </span>
         </div>
         {!locked && (
@@ -973,7 +1070,7 @@ function ReviewItem({
               }
               onChange={(e) => select(e.target.checked)}
             />
-            Select
+            Include
           </label>
         )}
       </div>
@@ -1025,20 +1122,35 @@ function ReviewItem({
           </button>
         </div>
       </details>
-      {item.warnings.map((w) => (
-        <p
-          key={w.code}
-          className={
-            'my-[6px] rounded-[7px] p-[9px] text-[length:var(--type-label)] leading-[1.7] ' +
-            (w.blocking ? 'bg-[#f9eae3] text-[#a26e55]' : 'bg-[#fbf3e7] text-[#947b58]')
-          }
-        >
-          {w.message}
-        </p>
-      ))}
+      {item.warnings
+        .filter((warning) => warning.blocking)
+        .map((warning) => (
+          <p key={warning.code} className="bean-review-blocker" role="alert">
+            {warning.message}
+          </p>
+        ))}
+      {!!item.warnings.filter((warning) => !warning.blocking).length && (
+        <details className="bean-review-warning">
+          <summary>
+            {item.warnings.filter((warning) => !warning.blocking).length}{' '}
+            {item.warnings.filter((warning) => !warning.blocking).length === 1
+              ? 'detail'
+              : 'details'}{' '}
+            to check
+          </summary>
+          {item.warnings
+            .filter((warning) => !warning.blocking)
+            .map((warning) => (
+              <p key={warning.code}>{warning.message}</p>
+            ))}
+        </details>
+      )}
       {!locked && (
         <fieldset disabled={busy} className="mt-[12px] space-y-[12px] border-0 p-0">
-          <details className="bean-lab-edit">
+          <details
+            className="bean-lab-edit"
+            open={item.warnings.some((w) => w.blocking) ? true : undefined}
+          >
             <summary>Edit result</summary>
             <label className="block text-[length:var(--type-label)]">
               Biomarker
@@ -1061,22 +1173,33 @@ function ReviewItem({
                   onChange={(e) => edit(() => setRaw(e.target.value))}
                 />
               </label>
-              <label className="block min-w-0 text-[length:var(--type-label)]">
-                Original unit
-                <input
-                  className={field}
-                  value={unit}
-                  maxLength={40}
-                  list={'report-units-' + item.id}
-                  onChange={(e) => edit(() => setUnit(e.target.value))}
-                  placeholder="No unit reported (leave blank)"
-                />
-                <datalist id={'report-units-' + item.id}>
-                  {units.map((u) => (
-                    <option key={u} value={u} />
-                  ))}
-                </datalist>
-              </label>
+              <div className="block min-w-0 text-[length:var(--type-label)]">
+                <label className="block">
+                  Original unit
+                  <input
+                    className={field}
+                    value={unit}
+                    maxLength={40}
+                    list={'report-units-' + item.id}
+                    onChange={(e) => edit(() => setUnit(e.target.value))}
+                    placeholder="No unit reported (leave blank)"
+                  />
+                  <datalist id={'report-units-' + item.id}>
+                    {units.map((u) => (
+                      <option key={u} value={u} />
+                    ))}
+                  </datalist>
+                </label>
+                {!unit && suggestedUnit && (
+                  <button
+                    type="button"
+                    className={button + ' mt-[6px]'}
+                    onClick={() => edit(() => setUnit(suggestedUnit))}
+                  >
+                    Use AI suggestion: {suggestedUnit}
+                  </button>
+                )}
+              </div>
             </div>
             <label className="block text-[length:var(--type-label)]">
               Measurement / specimen collection date
@@ -1104,63 +1227,108 @@ function ReviewItem({
             ) : (
               <>
                 {' '}
-                <label className="block text-[length:var(--type-label)]">
-                  Specimen
-                  <select
-                    className={field}
-                    value={
-                      ['serum', 'plasma', 'blood', 'whole blood', 'urine'].includes(
-                        specimen,
-                      )
-                        ? specimen
-                        : ''
-                    }
-                    onChange={(e) => edit(() => setSpecimen(e.target.value))}
-                  >
-                    <option value="">Confirm specimen</option>
-                    {['serum', 'plasma', 'blood', 'whole blood', 'urine'].map((v) => (
-                      <option key={v}>{v}</option>
-                    ))}
-                  </select>
-                </label>
+                <div>
+                  <label className="block text-[length:var(--type-label)]">
+                    Specimen
+                    <select
+                      className={field}
+                      value={
+                        ['serum', 'plasma', 'blood', 'whole blood', 'urine'].includes(
+                          specimen,
+                        )
+                          ? specimen
+                          : ''
+                      }
+                      onChange={(e) => edit(() => setSpecimen(e.target.value))}
+                    >
+                      <option value="">Confirm specimen</option>
+                      {['serum', 'plasma', 'blood', 'whole blood', 'urine'].map((v) => (
+                        <option key={v}>{v}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {!specimen && suggestedSpecimen && (
+                    <button
+                      type="button"
+                      className={button + ' mt-[6px]'}
+                      onClick={() => edit(() => setSpecimen(suggestedSpecimen))}
+                    >
+                      Use AI suggestion: {suggestedSpecimen}
+                    </button>
+                  )}
+                </div>
               </>
+            )}
+            {hasAvailableSuggestion && (
+              <p className="text-[length:var(--type-label)] text-[#947b58]">
+                AI suggestions are general guidance, not values reported by the lab. Check
+                the original before applying them.
+              </p>
             )}
             {dirty && (
               <p className="text-[length:var(--type-label)] text-[#947b58]">
-                Save your corrections before accepting or selecting this measurement.
+                Approve your changes below when they match the original.
               </p>
             )}
           </details>
           <div className="flex flex-wrap gap-[7px]">
+            {dirty && (
+              <button
+                className={button}
+                onClick={() =>
+                  void save({
+                    revision: item.revision,
+                    reviewStatus: 'pending',
+                    corrections: {
+                      biomarker: marker || null,
+                      rawValue: raw || null,
+                      numericValue:
+                        raw.trim() && Number.isFinite(Number(raw)) ? Number(raw) : null,
+                      originalUnit: unit.trim() || null,
+                      measurementDate: date || null,
+                      specimenType: specimen || null,
+                    },
+                  })
+                }
+              >
+                Save corrections
+              </button>
+            )}
             <button
-              className={button}
+              className={primary}
+              disabled={
+                !dirty &&
+                (item.warnings.some((w) => w.blocking) ||
+                  ['accepted', 'corrected'].includes(item.reviewStatus))
+              }
               onClick={() =>
                 void save({
                   revision: item.revision,
-                  reviewStatus: 'pending',
-                  corrections: {
-                    biomarker: marker || null,
-                    rawValue: raw || null,
-                    numericValue:
-                      raw.trim() && Number.isFinite(Number(raw)) ? Number(raw) : null,
-                    originalUnit: unit.trim() || null,
-                    measurementDate: date || null,
-                    specimenType: specimen || null,
-                  },
+                  reviewStatus: 'accepted',
+                  ...(dirty
+                    ? {
+                        corrections: {
+                          biomarker: marker || null,
+                          rawValue: raw || null,
+                          numericValue:
+                            raw.trim() && Number.isFinite(Number(raw))
+                              ? Number(raw)
+                              : null,
+                          originalUnit: unit.trim() || null,
+                          measurementDate: date || null,
+                          specimenType: specimen || null,
+                        },
+                      }
+                    : {}),
                 })
               }
             >
-              Save corrections
-            </button>
-            <button
-              className={primary}
-              disabled={dirty || item.warnings.some((w) => w.blocking)}
-              onClick={() =>
-                void save({ revision: item.revision, reviewStatus: 'accepted' })
-              }
-            >
               <Check size={13} />
-              Accept
+              {dirty
+                ? 'Save & approve'
+                : ['accepted', 'corrected'].includes(item.reviewStatus)
+                  ? 'Approved'
+                  : 'Approve result'}
             </button>
             <button
               className={button + ' text-[#aa786b]'}
@@ -1168,7 +1336,7 @@ function ReviewItem({
                 void save({ revision: item.revision, reviewStatus: 'rejected' })
               }
             >
-              Reject
+              Leave out
             </button>
           </div>
         </fieldset>

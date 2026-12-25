@@ -303,6 +303,26 @@ export function reportsRepository(binding: D1Database, userId: string) {
         );
       return row;
     },
+    async renewExtractionLease(id: string, token: string, leaseMs: number) {
+      const [row] = await db
+        .update(reports)
+        .set({
+          leaseExpiresAt: new Date(Date.now() + leaseMs).toISOString(),
+          updatedAt: now(),
+        })
+        .where(
+          and(
+            owner,
+            eq(reports.id, id),
+            eq(reports.processingToken, token),
+            eq(reports.status, 'processing'),
+            eq(reports.storageState, 'stored'),
+            active,
+          ),
+        )
+        .returning();
+      return !!row;
+    },
     async completeExtraction(
       id: string,
       token: string,

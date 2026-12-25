@@ -1,4 +1,5 @@
-// Opt-in: only the checked-in, generated synthetic corpus is sent to Gemini.
+import { hasModelCredentials } from '../src/agent/provider';
+// Opt-in: only the checked-in, generated synthetic corpus is sent to the selected provider.
 import { applyTestContext } from '../src/services/reports/test-context';
 import { beforeAll, afterAll, describe, it, expect } from 'vitest';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -7,7 +8,10 @@ import {
   type ReportExtractor,
 } from '../src/ai/report-extraction/extractor';
 import type { ExtractedMeasurement } from '../../../packages/shared/src/reports';
-import type { ReportEnvironment } from '../src/services/reports/storage.service';
+import {
+  reportConfig,
+  type ReportEnvironment,
+} from '../src/services/reports/storage.service';
 type Fixture = {
   file: string;
   mimeType: string;
@@ -48,20 +52,20 @@ describe.skipIf(process.env.BEAN_LIVE_REPORT_EVAL !== '1')(
           const match = line.match(/^([A-Z_]+)=(.*)$/);
           if (match) vars[match[1]] = match[2].trim().replace(/^['"]|['"]$/g, '');
         }
-      const key =
-        process.env.GOOGLE_GENERATIVE_AI_API_KEY || vars.GOOGLE_GENERATIVE_AI_API_KEY;
-      if (!key)
+      const env: ReportEnvironment = {
+        DB: {} as D1Database,
+        GOOGLE_GENERATIVE_AI_API_KEY:
+          process.env.GOOGLE_GENERATIVE_AI_API_KEY || vars.GOOGLE_GENERATIVE_AI_API_KEY,
+        GEMINI_REPORT_MODEL: process.env.GEMINI_REPORT_MODEL || vars.GEMINI_REPORT_MODEL,
+        OCR_SERVICE_URL: process.env.OCR_SERVICE_URL || vars.OCR_SERVICE_URL,
+        OCR_SERVICE_TOKEN: process.env.OCR_SERVICE_TOKEN || vars.OCR_SERVICE_TOKEN,
+      };
+      if (!hasModelCredentials(env))
         throw Error(
-          'A server-side Gemini key is required. Only synthetic fixtures are used.',
+          'A key for the selected document provider is required. Only synthetic fixtures are used.',
         );
-      configuredModel =
-        process.env.REPORT_EXTRACTION_MODEL ||
-        vars.REPORT_EXTRACTION_MODEL ||
-        'gemini-3.5-flash-lite';
-      extractor = createReportExtractor({
-        GOOGLE_GENERATIVE_AI_API_KEY: key,
-        REPORT_EXTRACTION_MODEL: configuredModel,
-      } as ReportEnvironment);
+      configuredModel = reportConfig(env).model;
+      extractor = createReportExtractor(env);
     });
     afterAll(() => {
       const totals: Record<string, Score> = {};
@@ -122,7 +126,7 @@ describe.skipIf(process.env.BEAN_LIVE_REPORT_EVAL !== '1')(
                 bytes: new Uint8Array(readFileSync(directory + fixture.file)),
                 mimeType: fixture.mimeType,
                 pageCount: fixture.pages,
-                signal: AbortSignal.timeout(60000),
+                signal: AbortSignal.timeout(180000),
               }),
             );
           } catch {
@@ -178,7 +182,7 @@ describe.skipIf(process.env.BEAN_LIVE_REPORT_EVAL !== '1')(
             missed: evaluation.missed,
           }).toEqual({ failed: [], fabricated: 0, missed: 0 });
         },
-        90000,
+        210000,
       );
   },
 );

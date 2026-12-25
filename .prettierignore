@@ -3,3 +3,6 @@ node_modules/
 **/.wrangler/
 pnpm-lock.yaml
 apps/api/migrations/meta/
+
+**/.venv/
+.bean-knowledge/

@@ -1,0 +1,579 @@
+{
+  "sourceTitle": "Chronic Kidney Disease: Etiology, Pathophysiology, and Management Strategies to Increase Quality of Life",
+  "sourceUrl": "https://www.intechopen.com/chapters/1175051",
+  "doi": "10.5772/intechopen.1005083",
+  "license": "CC BY 3.0. Copyright 2024 The Author(s), licensee IntechOpen. Kogila Supramanian, Mahendran Sekar and Nor Safwan Hadi Nor Afendi. DOI 10.5772/intechopen.1005083. PDF page 17 contains the license notice. Extracted formatting and experimental chunk boundaries differ from the original; source medical claims are not corrected or clinically validated. Separately credited third-party material is not presumed licensed by this notice.",
+  "corpusVersion": "intechopen-1175051-candidates-v1",
+  "corpusHash": "ed4270c8f49544abebdfe362cc16a6a8e9067ad9552b4b279159e4aa3a1d86ee",
+  "embeddingIdentity": "local:BAAI/bge-base-en-v1.5:a5beb1e3e68b9ab74eb54cfd186867f64f240e1a:cls:l2:v1",
+  "candidateJudgments": true,
+  "humanReviewPending": true,
+  "clinicalValidation": false,
+  "runs": {
+    "development": {
+      "elapsedMs": 137073.941621,
+      "embeddingMs": 82065.33196399969,
+      "artifactBytes": 12946091,
+      "embeddingCacheBytes": 5685248,
+      "modelPeakRssBytes": 1113575424,
+      "nodePeakRssBytes": 142352384,
+      "extraction": [
+        {
+          "source": "intechopen-1175051",
+          "metrics": {
+            "elapsedSeconds": 40.95836839100002,
+            "peakRssKiB": 1681484,
+            "pages": 22,
+            "blocks": 223
+          }
+        }
+      ]
+    },
+    "heldOut": {
+      "elapsedMs": 139455.661793,
+      "embeddingMs": 83206.60795500007,
+      "artifactBytes": 36164247,
+      "embeddingCacheBytes": 5681152,
+      "modelPeakRssBytes": 1116254208,
+      "nodePeakRssBytes": 281612288,
+      "extraction": [
+        {
+          "source": "intechopen-1175051",
+          "metrics": {
+            "elapsedSeconds": 39.90362587300024,
+            "peakRssKiB": 1760336,
+            "pages": 22,
+            "blocks": 223
+          }
+        }
+      ]
+    }
+  },
+  "rows": [
+    {
+      "split": "development",
+      "name": "baseline structure-bge-v1",
+      "status": "failed",
+      "error": "SOURCE_BLOCK_EXCEEDS_EMBEDDING_LIMIT",
+      "metrics": null
+    },
+    {
+      "split": "development",
+      "name": "fixed experimental-v2",
+      "status": "scored",
+      "metrics": [
+        {
+          "k": 1,
+          "recall": 0.5,
+          "precision": 0.5,
+          "mrr": 0.5,
+          "ndcg": 0.5,
+          "spanCoverageRecall": 0.5
+        },
+        {
+          "k": 3,
+          "recall": 0.7916666666666666,
+          "precision": 0.2777777777777778,
+          "mrr": 0.6527777777777778,
+          "ndcg": 0.6790593595314548,
+          "spanCoverageRecall": 0.7916666666666666
+        },
+        {
+          "k": 5,
+          "recall": 0.875,
+          "precision": 0.18333333333333332,
+          "mrr": 0.6694444444444444,
+          "ndcg": 0.7112970934676666,
+          "spanCoverageRecall": 0.875
+        },
+        {
+          "k": 10,
+          "recall": 0.9166666666666666,
+          "precision": 0.09999999999999999,
+          "mrr": 0.6694444444444444,
+          "ndcg": 0.7294977132025137,
+          "spanCoverageRecall": 0.9166666666666666
+        }
+      ],
+      "qualifierContainment": 1,
+      "extractedSpanConsistency": 1,
+      "sourceCharacterCoverage": 1,
+      "fullyCoveredBlocks": 223,
+      "totalSourceBlocks": 223,
+      "intactExtractedTables": 3,
+      "totalExtractedTables": 3,
+      "parents": 50,
+      "children": 68,
+      "estimatedFloat32VectorBytes": 208896,
+      "meanChildTokens": 267.22058823529414,
+      "maxChildTokens": 480,
+      "retrievalP50Ms": 0.8140470000071218,
+      "retrievalP95Ms": 1.340864000012516,
+      "embeddingMs": 27292.989779998607,
+      "newEmbeddedTexts": 80,
+      "cacheHits": 0,
+      "elapsedMs": 28598.146512999992,
+      "sampledNodePeakRssBytes": 128364544,
+      "sampledModelPeakRssBytes": 1088569344
+    },
+    {
+      "split": "development",
+      "name": "recursive experimental-v2",
+      "status": "scored",
+      "metrics": [
+        {
+          "k": 1,
+          "recall": 0.5,
+          "precision": 0.5,
+          "mrr": 0.5,
+          "ndcg": 0.5,
+          "spanCoverageRecall": 0.5
+        },
+        {
+          "k": 3,
+          "recall": 0.7916666666666666,
+          "precision": 0.2777777777777778,
+          "mrr": 0.6527777777777778,
+          "ndcg": 0.6790593595314548,
+          "spanCoverageRecall": 0.7916666666666666
+        },
+        {
+          "k": 5,
+          "recall": 0.9166666666666666,
+          "precision": 0.19999999999999998,
+          "mrr": 0.673611111111111,
+          "ndcg": 0.7347155487683455,
+          "spanCoverageRecall": 0.9166666666666666
+        },
+        {
+          "k": 10,
+          "recall": 0.9166666666666666,
+          "precision": 0.09999999999999999,
+          "mrr": 0.673611111111111,
+          "ndcg": 0.7347155487683455,
+          "spanCoverageRecall": 0.9166666666666666
+        }
+      ],
+      "qualifierContainment": 1,
+      "extractedSpanConsistency": 1,
+      "sourceCharacterCoverage": 1,
+      "fullyCoveredBlocks": 223,
+      "totalSourceBlocks": 223,
+      "intactExtractedTables": 3,
+      "totalExtractedTables": 3,
+      "parents": 50,
+      "children": 70,
+      "estimatedFloat32VectorBytes": 215040,
+      "meanChildTokens": 262.48571428571427,
+      "maxChildTokens": 480,
+      "retrievalP50Ms": 0.6500289999967208,
+      "retrievalP95Ms": 1.2825969999976223,
+      "embeddingMs": 13473.852770000114,
+      "newEmbeddedTexts": 26,
+      "cacheHits": 56,
+      "elapsedMs": 14689.12683600001,
+      "sampledNodePeakRssBytes": 131170304,
+      "sampledModelPeakRssBytes": 1107607552
+    },
+    {
+      "split": "development",
+      "name": "hierarchical experimental-v2",
+      "status": "failed",
+      "error": "SOURCE_BLOCK_EXCEEDS_EMBEDDING_LIMIT",
+      "metrics": null
+    },
+    {
+      "split": "development",
+      "name": "semantic experimental-v2",
+      "status": "failed",
+      "error": "SOURCE_BLOCK_EXCEEDS_EMBEDDING_LIMIT",
+      "metrics": null
+    },
+    {
+      "split": "development",
+      "name": "hierarchical experimental-v3",
+      "status": "scored",
+      "metrics": [
+        {
+          "k": 1,
+          "recall": 0.5,
+          "precision": 0.5,
+          "mrr": 0.5,
+          "ndcg": 0.5,
+          "spanCoverageRecall": 0.5
+        },
+        {
+          "k": 3,
+          "recall": 0.7916666666666666,
+          "precision": 0.2777777777777778,
+          "mrr": 0.6388888888888888,
+          "ndcg": 0.6681485467338333,
+          "spanCoverageRecall": 0.7916666666666666
+        },
+        {
+          "k": 5,
+          "recall": 0.9166666666666666,
+          "precision": 0.19999999999999998,
+          "mrr": 0.6555555555555556,
+          "ndcg": 0.7201527567341531,
+          "spanCoverageRecall": 0.9166666666666666
+        },
+        {
+          "k": 10,
+          "recall": 0.9166666666666666,
+          "precision": 0.09999999999999999,
+          "mrr": 0.6555555555555556,
+          "ndcg": 0.7201527567341531,
+          "spanCoverageRecall": 0.9166666666666666
+        }
+      ],
+      "qualifierContainment": 1,
+      "extractedSpanConsistency": 1,
+      "sourceCharacterCoverage": 1,
+      "fullyCoveredBlocks": 223,
+      "totalSourceBlocks": 223,
+      "intactExtractedTables": 3,
+      "totalExtractedTables": 3,
+      "parents": 44,
+      "children": 64,
+      "estimatedFloat32VectorBytes": 196608,
+      "meanChildTokens": 267.515625,
+      "maxChildTokens": 480,
+      "retrievalP50Ms": 0.8391819999960717,
+      "retrievalP95Ms": 1.061637000006158,
+      "embeddingMs": 9707.00302999968,
+      "newEmbeddedTexts": 19,
+      "cacheHits": 57,
+      "elapsedMs": 10518.289548999994,
+      "sampledNodePeakRssBytes": 129904640,
+      "sampledModelPeakRssBytes": 1113575424
+    },
+    {
+      "split": "development",
+      "name": "semantic experimental-v3",
+      "status": "scored",
+      "metrics": [
+        {
+          "k": 1,
+          "recall": 0.5,
+          "precision": 0.5,
+          "mrr": 0.5,
+          "ndcg": 0.5,
+          "spanCoverageRecall": 0.5
+        },
+        {
+          "k": 3,
+          "recall": 0.7916666666666666,
+          "precision": 0.2777777777777778,
+          "mrr": 0.6388888888888888,
+          "ndcg": 0.6681485467338333,
+          "spanCoverageRecall": 0.7916666666666666
+        },
+        {
+          "k": 5,
+          "recall": 0.9166666666666666,
+          "precision": 0.19999999999999998,
+          "mrr": 0.6597222222222222,
+          "ndcg": 0.7260439367876653,
+          "spanCoverageRecall": 0.9166666666666666
+        },
+        {
+          "k": 10,
+          "recall": 0.9166666666666666,
+          "precision": 0.09999999999999999,
+          "mrr": 0.6597222222222222,
+          "ndcg": 0.7260439367876653,
+          "spanCoverageRecall": 0.9166666666666666
+        }
+      ],
+      "qualifierContainment": 1,
+      "extractedSpanConsistency": 1,
+      "sourceCharacterCoverage": 1,
+      "fullyCoveredBlocks": 223,
+      "totalSourceBlocks": 223,
+      "intactExtractedTables": 3,
+      "totalExtractedTables": 3,
+      "parents": 62,
+      "children": 77,
+      "estimatedFloat32VectorBytes": 236544,
+      "meanChildTokens": 221.55844155844156,
+      "maxChildTokens": 480,
+      "retrievalP50Ms": 1.6806099999812432,
+      "retrievalP95Ms": 16.587089999986347,
+      "embeddingMs": 22891.113302000675,
+      "newEmbeddedTexts": 143,
+      "cacheHits": 170,
+      "elapsedMs": 24650.374765,
+      "sampledNodePeakRssBytes": 132788224,
+      "sampledModelPeakRssBytes": 1112387584
+    },
+    {
+      "split": "held-out",
+      "name": "baseline structure-bge-v1",
+      "status": "failed",
+      "error": "SOURCE_BLOCK_EXCEEDS_EMBEDDING_LIMIT",
+      "metrics": null
+    },
+    {
+      "split": "held-out",
+      "name": "fixed experimental-v2",
+      "status": "scored",
+      "metrics": [
+        {
+          "k": 1,
+          "recall": 0.625,
+          "precision": 0.6666666666666666,
+          "mrr": 0.6666666666666666,
+          "ndcg": 0.6666666666666666,
+          "spanCoverageRecall": 0.625
+        },
+        {
+          "k": 3,
+          "recall": 0.9583333333333334,
+          "precision": 0.3333333333333333,
+          "mrr": 0.8333333333333334,
+          "ndcg": 0.8447388505876074,
+          "spanCoverageRecall": 0.9583333333333334
+        },
+        {
+          "k": 5,
+          "recall": 1,
+          "precision": 0.21666666666666665,
+          "mrr": 0.8333333333333334,
+          "ndcg": 0.8667445274686566,
+          "spanCoverageRecall": 1
+        },
+        {
+          "k": 10,
+          "recall": 1,
+          "precision": 0.10833333333333332,
+          "mrr": 0.8333333333333334,
+          "ndcg": 0.8667445274686566,
+          "spanCoverageRecall": 1
+        }
+      ],
+      "qualifierContainment": 1,
+      "extractedSpanConsistency": 1,
+      "sourceCharacterCoverage": 1,
+      "fullyCoveredBlocks": 223,
+      "totalSourceBlocks": 223,
+      "intactExtractedTables": 3,
+      "totalExtractedTables": 3,
+      "parents": 50,
+      "children": 68,
+      "estimatedFloat32VectorBytes": 208896,
+      "meanChildTokens": 267.22058823529414,
+      "maxChildTokens": 480,
+      "retrievalP50Ms": 0.969323000012082,
+      "retrievalP95Ms": 1.9878299999982119,
+      "embeddingMs": 27829.2112059994,
+      "newEmbeddedTexts": 80,
+      "cacheHits": 0,
+      "elapsedMs": 29591.464165999998,
+      "sampledNodePeakRssBytes": 128782336,
+      "sampledModelPeakRssBytes": 1088602112
+    },
+    {
+      "split": "held-out",
+      "name": "recursive experimental-v2",
+      "status": "scored",
+      "metrics": [
+        {
+          "k": 1,
+          "recall": 0.5,
+          "precision": 0.5,
+          "mrr": 0.5,
+          "ndcg": 0.5,
+          "spanCoverageRecall": 0.5
+        },
+        {
+          "k": 3,
+          "recall": 0.9583333333333334,
+          "precision": 0.3333333333333333,
+          "mrr": 0.7361111111111112,
+          "ndcg": 0.7884351970200015,
+          "spanCoverageRecall": 0.9583333333333334
+        },
+        {
+          "k": 5,
+          "recall": 0.9583333333333334,
+          "precision": 0.19999999999999998,
+          "mrr": 0.7361111111111112,
+          "ndcg": 0.7884351970200015,
+          "spanCoverageRecall": 0.9583333333333334
+        },
+        {
+          "k": 10,
+          "recall": 1,
+          "precision": 0.10833333333333332,
+          "mrr": 0.7361111111111112,
+          "ndcg": 0.8066358167548485,
+          "spanCoverageRecall": 1
+        }
+      ],
+      "qualifierContainment": 1,
+      "extractedSpanConsistency": 1,
+      "sourceCharacterCoverage": 1,
+      "fullyCoveredBlocks": 223,
+      "totalSourceBlocks": 223,
+      "intactExtractedTables": 3,
+      "totalExtractedTables": 3,
+      "parents": 50,
+      "children": 70,
+      "estimatedFloat32VectorBytes": 215040,
+      "meanChildTokens": 262.48571428571427,
+      "maxChildTokens": 480,
+      "retrievalP50Ms": 0.6887320000096224,
+      "retrievalP95Ms": 1.6241640000080224,
+      "embeddingMs": 14566.051701000102,
+      "newEmbeddedTexts": 26,
+      "cacheHits": 56,
+      "elapsedMs": 15800.872287999999,
+      "sampledNodePeakRssBytes": 131088384,
+      "sampledModelPeakRssBytes": 1099587584
+    },
+    {
+      "split": "held-out",
+      "name": "hierarchical experimental-v2",
+      "status": "failed",
+      "error": "SOURCE_BLOCK_EXCEEDS_EMBEDDING_LIMIT",
+      "metrics": null
+    },
+    {
+      "split": "held-out",
+      "name": "semantic experimental-v2",
+      "status": "failed",
+      "error": "SOURCE_BLOCK_EXCEEDS_EMBEDDING_LIMIT",
+      "metrics": null
+    },
+    {
+      "split": "held-out",
+      "name": "hierarchical experimental-v3",
+      "status": "scored",
+      "metrics": [
+        {
+          "k": 1,
+          "recall": 0.7916666666666666,
+          "precision": 0.8333333333333334,
+          "mrr": 0.8333333333333334,
+          "ndcg": 0.8333333333333334,
+          "spanCoverageRecall": 0.7916666666666666
+        },
+        {
+          "k": 3,
+          "recall": 1,
+          "precision": 0.36111111111111116,
+          "mrr": 0.9166666666666666,
+          "ndcg": 0.9317983580242585,
+          "spanCoverageRecall": 1
+        },
+        {
+          "k": 5,
+          "recall": 1,
+          "precision": 0.21666666666666665,
+          "mrr": 0.9166666666666666,
+          "ndcg": 0.9317983580242585,
+          "spanCoverageRecall": 1
+        },
+        {
+          "k": 10,
+          "recall": 1,
+          "precision": 0.10833333333333332,
+          "mrr": 0.9166666666666666,
+          "ndcg": 0.9317983580242585,
+          "spanCoverageRecall": 1
+        }
+      ],
+      "qualifierContainment": 1,
+      "extractedSpanConsistency": 1,
+      "sourceCharacterCoverage": 1,
+      "fullyCoveredBlocks": 223,
+      "totalSourceBlocks": 223,
+      "intactExtractedTables": 3,
+      "totalExtractedTables": 3,
+      "parents": 44,
+      "children": 64,
+      "estimatedFloat32VectorBytes": 196608,
+      "meanChildTokens": 267.515625,
+      "maxChildTokens": 480,
+      "retrievalP50Ms": 0.5216099999961443,
+      "retrievalP95Ms": 1.5522970000019995,
+      "embeddingMs": 9627.986673001033,
+      "newEmbeddedTexts": 19,
+      "cacheHits": 57,
+      "elapsedMs": 10515.756840999995,
+      "sampledNodePeakRssBytes": 130977792,
+      "sampledModelPeakRssBytes": 1112006656
+    },
+    {
+      "split": "held-out",
+      "name": "semantic experimental-v3",
+      "status": "scored",
+      "metrics": [
+        {
+          "k": 1,
+          "recall": 0.875,
+          "precision": 0.9166666666666666,
+          "mrr": 0.9166666666666666,
+          "ndcg": 0.9166666666666666,
+          "spanCoverageRecall": 0.875
+        },
+        {
+          "k": 3,
+          "recall": 1,
+          "precision": 0.36111111111111116,
+          "mrr": 0.9583333333333334,
+          "ndcg": 0.9625542118933037,
+          "spanCoverageRecall": 1
+        },
+        {
+          "k": 5,
+          "recall": 1,
+          "precision": 0.21666666666666665,
+          "mrr": 0.9583333333333334,
+          "ndcg": 0.9625542118933037,
+          "spanCoverageRecall": 1
+        },
+        {
+          "k": 10,
+          "recall": 1,
+          "precision": 0.10833333333333332,
+          "mrr": 0.9583333333333334,
+          "ndcg": 0.9625542118933037,
+          "spanCoverageRecall": 1
+        }
+      ],
+      "qualifierContainment": 1,
+      "extractedSpanConsistency": 1,
+      "sourceCharacterCoverage": 1,
+      "fullyCoveredBlocks": 223,
+      "totalSourceBlocks": 223,
+      "intactExtractedTables": 3,
+      "totalExtractedTables": 3,
+      "parents": 62,
+      "children": 77,
+      "estimatedFloat32VectorBytes": 236544,
+      "meanChildTokens": 221.55844155844156,
+      "maxChildTokens": 480,
+      "retrievalP50Ms": 1.0972070000134408,
+      "retrievalP95Ms": 7.427941000001738,
+      "embeddingMs": 22362.534008994866,
+      "newEmbeddedTexts": 143,
+      "cacheHits": 170,
+      "elapsedMs": 24015.659515999985,
+      "sampledNodePeakRssBytes": 149164032,
+      "sampledModelPeakRssBytes": 1106898944
+    }
+  ],
+  "recommendation": "Retain the production structure-bge-v1 default. It rejects this raw extraction safely. Review oversized source segmentation and candidate judgments before any promotion. The v3 variants are experimental and not clinician validated.",
+  "limitations": [
+    "One chapter and 24 candidate questions; no independent human adjudication",
+    "Scores measure containment of chosen source passages, not clinical correctness",
+    "Alternative relevant passages have not been exhaustively judged; precision is judged precision",
+    "Source character coverage and intact tables refer to extracted text, not complete PDF layout/footnote reconstruction",
+    "nDCG ideal is recipe-specific; compare absolute recall and span union coverage",
+    "BGE inference timings include cache reuse and query embeddings; inspect newEmbeddedTexts and cacheHits",
+    "Per-recipe memory is sampled with a shared persistent CPU model, not isolated cold-process peaks",
+    "No strategy, threshold, overlap or size was tuned using held-out scores"
+  ]
+}

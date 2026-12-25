@@ -2,7 +2,27 @@
   "name": "kidney-health",
   "main": "src/index.ts",
   "compatibility_date": "2025-12-01",
-  "vars": { "DEMO_MODE": "true", "GEMINI_MODEL": "gemini-3.5-flash-lite" },
+  "vars": {
+    "DEMO_MODE": "true",
+    "GEMINI_MODEL": "gemini-3.5-flash-lite",
+    "GEMINI_REPORT_MODEL": "gemini-3.5-flash-lite",
+    "OCR_SERVICE_URL": "http://127.0.0.1:8790",
+    "OCR_SERVICE_TOKEN": "local-development-only",
+    "REPORT_TIMEOUT_MS": "180000",
+    "DOCUMENT_JOB_MAX_ATTEMPTS": "3",
+  },
+  "queues": {
+    "producers": [{ "binding": "DOCUMENT_JOBS", "queue": "bean-document-jobs" }],
+    "consumers": [
+      {
+        "queue": "bean-document-jobs",
+        "max_batch_size": 5,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "dead_letter_queue": "bean-document-jobs-dlq",
+      },
+    ],
+  },
   "r2_buckets": [{ "binding": "REPORTS_BUCKET", "bucket_name": "bean-medical-reports" }],
   "d1_databases": [
     {

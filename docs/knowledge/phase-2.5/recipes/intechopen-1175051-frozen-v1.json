@@ -1,0 +1,62 @@
+[
+  {
+    "version": "experimental-v2",
+    "strategy": "fixed",
+    "childTokens": 480,
+    "parentTokens": 2000,
+    "overlapTokens": 70,
+    "normalization": "whitespace-v1",
+    "embeddingIdentity": "local:BAAI/bge-base-en-v1.5:a5beb1e3e68b9ab74eb54cfd186867f64f240e1a:cls:l2:v1",
+    "semanticThreshold": 0.65
+  },
+  {
+    "version": "experimental-v2",
+    "strategy": "recursive",
+    "childTokens": 480,
+    "parentTokens": 2000,
+    "overlapTokens": 70,
+    "normalization": "whitespace-v1",
+    "embeddingIdentity": "local:BAAI/bge-base-en-v1.5:a5beb1e3e68b9ab74eb54cfd186867f64f240e1a:cls:l2:v1",
+    "semanticThreshold": 0.65
+  },
+  {
+    "version": "experimental-v2",
+    "strategy": "hierarchical",
+    "childTokens": 480,
+    "parentTokens": 2000,
+    "overlapTokens": 70,
+    "normalization": "whitespace-v1",
+    "embeddingIdentity": "local:BAAI/bge-base-en-v1.5:a5beb1e3e68b9ab74eb54cfd186867f64f240e1a:cls:l2:v1",
+    "semanticThreshold": 0.65
+  },
+  {
+    "version": "experimental-v2",
+    "strategy": "semantic",
+    "childTokens": 480,
+    "parentTokens": 2000,
+    "overlapTokens": 70,
+    "normalization": "whitespace-v1",
+    "embeddingIdentity": "local:BAAI/bge-base-en-v1.5:a5beb1e3e68b9ab74eb54cfd186867f64f240e1a:cls:l2:v1",
+    "semanticThreshold": 0.65
+  },
+  {
+    "version": "experimental-v3",
+    "strategy": "hierarchical",
+    "childTokens": 480,
+    "parentTokens": 2000,
+    "overlapTokens": 70,
+    "normalization": "whitespace-v1",
+    "embeddingIdentity": "local:BAAI/bge-base-en-v1.5:a5beb1e3e68b9ab74eb54cfd186867f64f240e1a:cls:l2:v1",
+    "semanticThreshold": 0.65
+  },
+  {
+    "version": "experimental-v3",
+    "strategy": "semantic",
+    "childTokens": 480,
+    "parentTokens": 2000,
+    "overlapTokens": 70,
+    "normalization": "whitespace-v1",
+    "embeddingIdentity": "local:BAAI/bge-base-en-v1.5:a5beb1e3e68b9ab74eb54cfd186867f64f240e1a:cls:l2:v1",
+    "semanticThreshold": 0.65
+  }
+]

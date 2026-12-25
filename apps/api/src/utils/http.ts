@@ -14,7 +14,16 @@ export function handleError(error: Error, c: Context) {
       400,
     );
   if (error instanceof AppError)
-    return c.json({ error: { code: error.code, message: error.message } }, error.status);
+    return c.json(
+      {
+        error: {
+          code: error.code,
+          message: error.message,
+          ...(error.referenceId ? { referenceId: error.referenceId } : {}),
+        },
+      },
+      error.status,
+    );
   if (error instanceof SyntaxError)
     return c.json(
       { error: { code: 'INVALID_JSON', message: 'Provide valid JSON.' } },

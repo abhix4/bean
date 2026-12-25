@@ -12,6 +12,39 @@ import { createReportRoutes, type ReportsEnv } from '../src/routes/reports';
 import { standardExtraction, standardItem } from './report-output-fixture';
 import { handleError } from '../src/utils/http';
 const model = new MockLanguageModelV2({
+  doGenerate: async ({ prompt }) => {
+    const user = prompt.find((message) => message.role === 'user');
+    const part = user?.content.find((part) => part.type === 'text');
+    const { sources } = JSON.parse(part && 'text' in part ? part.text : '{}') as {
+      sources: string[];
+    };
+    return {
+      warnings: [],
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            entries: sources.flatMap((text, sourceIndex) =>
+              /^(?:I drank|Log) 250 ml of water$/i.test(text)
+                ? [
+                    {
+                      sourceIndex,
+                      intent: 'record',
+                      owner: 'self',
+                      fluidType: 'water',
+                      amountText: '250 ml',
+                      timeAmbiguous: false,
+                    },
+                  ]
+                : [],
+            ),
+          }),
+        },
+      ],
+      finishReason: 'stop',
+      usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+    };
+  },
   doStream: async (options) => {
     type Chunk =
       Awaited<

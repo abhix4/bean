@@ -516,7 +516,7 @@ describe('V1.1 report pipeline with private local R2 and real D1', () => {
       await expect(target.extract(report.id, true)).rejects.toMatchObject({
         code:
           kind === 'timeout'
-            ? 'EXTRACTION_INTERRUPTED'
+            ? 'EXTRACTION_TIMEOUT'
             : kind === 'invalid'
               ? 'INVALID_EXTRACTION'
               : 'MODEL_RATE_LIMIT',
@@ -525,6 +525,41 @@ describe('V1.1 report pipeline with private local R2 and real D1', () => {
       expect(await healthService(repository(db, user)).labs.list()).toEqual([]);
     }
   }, 10000);
+  it.each([
+    [503, 'MODEL_UNAVAILABLE'],
+    [401, 'MODEL_AUTH_ERROR'],
+  ] as const)(
+    'retains actionable provider failure %s without adding laboratory records',
+    async (statusCode, code) => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const target = reportService(env, alice, async () => {
+          throw new APICallError({
+            message: 'private patient data and provider key',
+            url: 'https://example.invalid',
+            requestBodyValues: {},
+            statusCode,
+          });
+        });
+        const report = await uploaded(target);
+        await expect(target.extract(report.id, true)).rejects.toMatchObject({
+          status: 503,
+          code,
+          referenceId: expect.any(String),
+        });
+        expect(await target.get(report.id)).toMatchObject({
+          status: 'failed',
+          errorCode: code,
+        });
+        expect(await healthService(repository(db, alice)).labs.list()).toEqual([]);
+        expect(JSON.stringify(log.mock.calls)).not.toMatch(
+          /private|patient data|provider key/,
+        );
+      } finally {
+        log.mockRestore();
+      }
+    },
+  );
   it('compensates R2 put failure and retains recovery metadata', async () => {
     const target = reportService(
       {
@@ -765,7 +800,7 @@ describe('V1.1 report pipeline with private local R2 and real D1', () => {
       ).status,
     ).toBe(400);
   });
-  it('uses SDK structured generation and multimodal file inputs, not a PDF text layer', async () => {
+  it('sends original document bytes directly to structured extraction without OCR', async () => {
     const output = standardExtraction();
     const model = new MockLanguageModelV2({
       doGenerate: {
@@ -775,17 +810,28 @@ describe('V1.1 report pipeline with private local R2 and real D1', () => {
         warnings: [],
       },
     });
-    const extracted = await createReportExtractor(
-      env,
-      model,
-    )({
-      bytes: await syntheticPdf(),
-      mimeType: 'application/pdf',
-      signal: new AbortController().signal,
-      pageCount: 1,
-    });
-    expect(extracted.items[0].numericValue).toBe(1.4);
-    expect(JSON.stringify(model.doGenerateCalls[0].prompt)).toContain('application/pdf');
+    const fetch = vi.spyOn(globalThis, 'fetch');
+    try {
+      const bytes = await syntheticPdf();
+      const extracted = await createReportExtractor(
+        { ...env, OCR_SERVICE_URL: 'http://localhost:8790', OCR_SERVICE_TOKEN: 'test' },
+        model,
+      )({
+        bytes,
+        mimeType: 'application/pdf',
+        signal: new AbortController().signal,
+        pageCount: 1,
+      });
+      expect(extracted.items[0].numericValue).toBe(1.4);
+      const prompt = JSON.stringify(model.doGenerateCalls[0].prompt);
+      expect(prompt).toContain('The attachment contains 1 original document page');
+      expect(prompt).toContain('"type":"file"');
+      expect(prompt).toContain('"mediaType":"application/pdf"');
+      expect(prompt).not.toContain('/ocr');
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      fetch.mockRestore();
+    }
   });
 });
 describe('deterministic report validation', () => {

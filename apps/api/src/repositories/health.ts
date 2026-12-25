@@ -12,6 +12,7 @@ const tables = {
   urine: s.urineLogs,
   'blood-pressure': s.bloodPressureLogs,
   labs: s.labResults,
+  logs: s.healthLogs,
 };
 export function repository(binding: D1Database, userId: string) {
   const db = drizzle(binding);

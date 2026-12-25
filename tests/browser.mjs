@@ -16,7 +16,45 @@ if (!(await google.isDisabled())) throw Error('Unconfigured OAuth must stay disa
 await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
 await page.waitForTimeout(1200);
 await page.screenshot({ path: '/tmp/bean-home.png', fullPage: true });
-for (const name of ['Records', 'Medicines', 'Bean', 'Profile', 'Home']) {
+const nav = page.locator('[data-ui="bottom-nav"]');
+await nav.getByRole('button', { name: 'Records', exact: true }).click();
+const recordSections = page.getByRole('group', { name: 'Record sections' });
+await page.locator('.exact-record-links > summary').click();
+await recordSections.getByRole('button', { name: 'Lab reports' }).click();
+await page.getByRole('heading', { name: 'Your reports' }).waitFor();
+await recordSections.getByRole('button', { name: 'Documents' }).click();
+await page.getByRole('heading', { name: 'Documents' }).waitFor();
+await recordSections.getByRole('button', { name: 'Measurements' }).click();
+await page.getByRole('button', { name: 'Vitals & symptoms', exact: true }).click();
+await page.getByRole('button', { name: 'Symptoms', exact: true }).click();
+await page.getByRole('heading', { name: 'Logs', exact: true }).waitFor();
+await page
+  .getByText('changes in how you feel and other health events', { exact: false })
+  .waitFor();
+const logPeriod = page.getByRole('group', { name: 'Filter logs by period' });
+for (const period of ['Day', 'Week', 'Month', 'All']) {
+  const option = logPeriod.getByRole('button', { name: period, exact: true });
+  await option.click();
+  if ((await option.getAttribute('aria-pressed')) !== 'true')
+    throw Error(`${period} log filter was not selected`);
+}
+await nav.getByRole('button', { name: 'Records', exact: true }).click();
+await page.getByRole('button', { name: 'Vitals & symptoms', exact: true }).click();
+await page.getByRole('button', { name: 'Symptoms', exact: true }).click();
+await page.getByRole('heading', { name: 'Logs', exact: true }).waitFor();
+if (
+  (await logPeriod
+    .getByRole('button', { name: 'All', exact: true })
+    .getAttribute('aria-pressed')) !== 'true'
+)
+  throw Error('Log period selection did not persist when switching tabs');
+await nav.getByRole('button', { name: 'Home', exact: true }).click();
+const quickLog = page.getByRole('group', { name: 'Quick log' });
+if ((await quickLog.getByRole('button').count()) !== 4)
+  throw Error('Quick log should not repeat the dedicated water action');
+for (const name of ['Records', 'Medicines', 'Ask Bean', 'Profile', 'Home']) {
+  if (await page.locator('.kidney-app[data-screen=agent]').count())
+    await page.getByRole('button', { name: 'Back to Home', exact: true }).click();
   await page.locator('nav').getByRole('button', { name, exact: true }).click();
   await page.waitForTimeout(100);
   if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth))
@@ -26,28 +64,25 @@ await page.getByRole('button', { name: 'Log water', exact: true }).click();
 await page.getByRole('dialog').waitFor();
 await page.getByLabel('Close', { exact: true }).click();
 await page.locator('nav').getByRole('button', { name: 'Profile', exact: true }).click();
-await page.locator('summary').filter({ hasText: 'Personal details' }).click();
+await page.locator('.stitch-profile-personal > summary').click();
 await page.getByLabel('Your name', { exact: true }).fill('Jordan Demo');
 await page.getByLabel('Time zone', { exact: true }).fill('Asia/Kolkata');
-await page.locator('summary').filter({ hasText: 'Health context' }).click();
 await page
   .getByLabel(/Kidney health history/)
   .fill('Synthetic background for profile regression');
 await page
   .getByLabel('Clinician-prescribed fluid target (ml)', { exact: true })
   .fill('1500');
-await page.locator('summary').filter({ hasText: 'Health context' }).click();
 await page.getByRole('button', { name: 'Save my profile' }).click();
 await page.getByText('Your changes are saved.', { exact: true }).waitFor();
 await page.reload();
 await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
 await page.locator('nav').getByRole('button', { name: 'Profile', exact: true }).click();
-await page.locator('summary').filter({ hasText: 'Personal details' }).click();
+await page.locator('.stitch-profile-personal > summary').click();
 if ((await page.getByLabel('Your name', { exact: true }).inputValue()) !== 'Jordan Demo')
   throw Error('Saved profile name did not reload');
 if ((await page.getByLabel('Time zone', { exact: true }).inputValue()) !== 'Asia/Kolkata')
   throw Error('Saved profile timezone did not reload');
-await page.locator('summary').filter({ hasText: 'Health context' }).click();
 if (
   (await page.getByLabel(/Kidney health history/).inputValue()) !==
   'Synthetic background for profile regression'
@@ -59,10 +94,8 @@ if (
     .inputValue()) !== '1500'
 )
   throw Error('Saved fluid target did not reload');
-await page.locator('summary').filter({ hasText: 'Health context' }).click();
-await page.locator('summary').filter({ hasText: 'Personal details' }).click();
-if (await page.getByRole('button', { name: 'Save my profile' }).count())
-  throw Error('Clean profile should not show save button');
+if (!(await page.getByRole('button', { name: 'Save my profile' }).count()))
+  throw Error('Profile should retain its primary save action');
 await page.screenshot({ path: '/tmp/bean-profile.png', fullPage: true });
 await page.setViewportSize({ width: 320, height: 740 });
 await page.locator('summary').filter({ hasText: 'Privacy & data' }).click();
@@ -72,8 +105,24 @@ if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
 await page.locator('summary').filter({ hasText: 'Privacy & data' }).click();
 await page.screenshot({ path: '/tmp/bean-profile-320.png', fullPage: true });
 await page.setViewportSize({ width: 320, height: 740 });
-await page.locator('nav').getByRole('button', { name: 'Medicines', exact: true }).click();
-await page.getByRole('heading', { name: 'Medicines', exact: true }).waitFor();
+for (const [name, heading] of [
+  ['Records', 'Records'],
+  ['Logs', 'Logs'],
+  ['Medicines', 'Medicines'],
+]) {
+  if (name === 'Logs') {
+    await page
+      .locator('nav')
+      .getByRole('button', { name: 'Records', exact: true })
+      .click();
+    await page.getByRole('button', { name: 'Vitals & symptoms', exact: true }).click();
+    await page.getByRole('button', { name: 'Symptoms', exact: true }).click();
+  } else await page.locator('nav').getByRole('button', { name, exact: true }).click();
+  await page.getByRole('heading', { name: heading, exact: true }).waitFor();
+  await page.waitForTimeout(100);
+  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth))
+    throw Error('320px overflow on ' + name);
+}
 await page.getByRole('heading', { name: 'Medications', exact: true }).waitFor();
 await page.screenshot({ path: '/tmp/bean-medicines-page.png', fullPage: true });
 await page.waitForTimeout(100);

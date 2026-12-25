@@ -1,32 +1,40 @@
-import { dailyChart, chartDayLabel } from './features/records/daily-chart';
+import { HomeScreen } from './features/home/HomeScreen';
+import { KnowledgeStudio } from './features/knowledge/KnowledgeStudio';
+import {
+  dailyChart,
+  fillDailyChart,
+  chartDayLabel,
+} from './features/records/daily-chart';
 import { ChatBoundary } from './features/agent/ChatBoundary';
 import { BeanMascot } from './ui/BeanMascot';
 import type { MedicalView } from './features/medical/MedicalSection';
 import { profileDefaults } from './features/profile/defaults';
 import { ReportsSection } from './features/reports/ReportsSection';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   Activity,
-  ArrowRight,
-  ArrowUpRight,
   Check,
   ChevronRight,
-  Droplet,
-  FlaskConical,
-  Heart,
   Home,
   Leaf,
   Plus,
   User,
-  Wind,
   X,
   Trash2,
   Pencil,
   Pill,
   Download,
 } from 'lucide-react';
-import { ResponsiveContainer, AreaChart, Area, XAxis, Tooltip } from 'recharts';
+import {
+  ResponsiveContainer,
+  ComposedChart,
+  Area,
+  Bar,
+  XAxis,
+  Tooltip,
+  Text,
+} from 'recharts';
 import {
   kinds,
   markers,
@@ -40,6 +48,8 @@ import {
   knownMarker,
 } from '../../../packages/shared/src';
 import './style.css';
+import './stitch-theme.css';
+import './stitch-exact.css';
 import { auth, authHeaders, conversationStorageKey } from './auth/firebase';
 const MedicalSection = React.lazy(() =>
   import('./features/medical/MedicalSection').then((module) => ({
@@ -57,12 +67,7 @@ const labels: Record<Kind, string> = {
   urine: 'Urination',
   'blood-pressure': 'Blood pressure',
   labs: 'Lab results',
-};
-const icons = {
-  fluids: Droplet,
-  urine: Wind,
-  'blood-pressure': Heart,
-  labs: FlaskConical,
+  logs: 'Logs',
 };
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch('/api/' + path, {
@@ -102,17 +107,91 @@ async function allRecords(kind: Kind) {
 }
 
 const display = (r: HealthRecord) =>
-  r.amountMl !== undefined
-    ? `${r.amountMl} ml`
-    : r.systolic
-      ? `${r.systolic}/${r.diastolic} mmHg`
-      : r.marker
-        ? `${r.value}${r.unit ? ' ' + r.unit : ' · no unit'}`
-        : r.volumeMl != null
-          ? `${r.volumeMl} ml`
-          : 'Event recorded';
+  r.description !== undefined
+    ? r.intensity == null
+      ? 'Personal health log'
+      : `Intensity ${r.intensity}/10`
+    : r.amountMl !== undefined
+      ? `${r.amountMl} ml`
+      : r.systolic
+        ? `${r.systolic}/${r.diastolic} mmHg`
+        : r.marker
+          ? `${r.value}${r.unit ? ' ' + r.unit : ' · no unit'}`
+          : r.volumeMl != null
+            ? `${r.volumeMl} ml`
+            : 'Event recorded';
 const time = (v: string) =>
   new Date(v).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+function ChartAxisTick({
+  x,
+  y,
+  payload,
+  index,
+  visibleTicksCount,
+}: {
+  x?: number | string;
+  y?: number | string;
+  payload?: { value?: string | number };
+  index?: number;
+  visibleTicksCount?: number;
+}) {
+  if (x == null || y == null || payload?.value == null) return null;
+  const first = index === 0;
+  const last = index === (visibleTicksCount ?? 1) - 1;
+  return (
+    <Text
+      x={Number(x)}
+      y={Number(y)}
+      textAnchor={first ? 'start' : last ? 'end' : 'middle'}
+      verticalAnchor="start"
+      className="recharts-cartesian-axis-tick-value"
+      fill="#8a977f"
+    >
+      {chartDayLabel(String(payload.value))}
+    </Text>
+  );
+}
+const periods = ['Day', 'Week', 'Month', 'All'] as const;
+type Period = (typeof periods)[number];
+function PeriodFilter({
+  value,
+  onChange,
+  label,
+}: {
+  value: Period;
+  onChange: (period: Period) => void;
+  label: string;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className={`
+  [&_[data-selected=true]]:bg-[#e7eee0] [&_[data-selected=true]]:text-[#536f48]
+  bg-[#eff2e9] flex [padding:4px] rounded-[10px] mb-[18px] [&_button]:flex-1
+  [&_button]:rounded-[7px] [&_button]:[padding:8px] [&_button]:text-[length:var(--type-label)]
+  [&_[data-selected=true]]:bg-white
+  [&_[data-selected=true]]:shadow-[0_1px_4px_#00000008]
+`}
+    >
+      {periods.map((period) => (
+        <button
+          type="button"
+          className={`
+  cursor-pointer touch-manipulation outline-offset-4 disabled:opacity-[0.45]
+  disabled:cursor-wait
+`}
+          data-selected={value === period}
+          aria-pressed={value === period}
+          onClick={() => onChange(period)}
+          key={period}
+        >
+          {period}
+        </button>
+      ))}
+    </div>
+  );
+}
 const userProfileDefaults = (saved: Partial<Profile> | null = null) =>
   profileDefaults(
     saved,
@@ -122,6 +201,8 @@ const userProfileDefaults = (saved: Partial<Profile> | null = null) =>
 
 function App() {
   const [medicalView, setMedicalView] = useState<MedicalView | null>(null);
+  const [recordView, setRecordView] = useState<'analytics' | 'history'>('analytics');
+  const [labMarker, setLabMarker] = useState('');
   const [reportsOpen, setReportsOpen] = useState(false),
     [initialReportId, setInitialReportId] = useState<string | null>(null),
     [highlightedLab, setHighlightedLab] = useState<string | null>(null);
@@ -138,13 +219,15 @@ function App() {
       urine: [],
       'blood-pressure': [],
       labs: [],
+      logs: [],
     }),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(''),
     [modal, setModal] = useState<Kind | null>(null),
     [edit, setEdit] = useState<HealthRecord | null>(null),
     [category, setCategory] = useState<Kind>('fluids'),
-    [period, setPeriod] = useState('Week'),
+    [period, setPeriod] = useState<Period>('Month'),
+    [logPeriod, setLogPeriod] = useState<Period>('Week'),
     [toast, setToast] = useState('');
   async function refresh() {
     setLoading(true);
@@ -176,26 +259,21 @@ function App() {
       return () => clearTimeout(t);
     }
   }, [toast]);
-  const today = dateKey(new Date().toISOString(), profile.timezone);
-  const daily = (k: Kind) =>
-    rows[k].filter((r) => dateKey(r.measuredAt, profile.timezone) === today);
-  const water = daily('fluids').reduce((s, r) => s + (r.amountMl || 0), 0);
-  const urine = daily('urine');
-  const output = urine.filter((r) => r.volumeMl != null);
-  const bp = rows['blood-pressure'][0];
-  const creat = rows.labs.find((r) => r.marker === 'Creatinine'),
-    egfr = rows.labs.find((r) => r.marker === 'eGFR');
-  const recent = kinds
-    .flatMap((k) => rows[k].map((r) => ({ ...r, kind: k })))
-    .sort((a, b) => b.measuredAt.localeCompare(a.measuredAt))
-    .slice(0, 4);
   function open(k: Kind, r?: HealthRecord) {
     setEdit(r || null);
     setModal(k);
   }
+  const labMarkerOptions = [
+    ...new Set([
+      ...rows.labs.map((r) => r.marker).filter((m): m is string => !!m),
+      ...markers,
+    ]),
+  ];
+  const labMarkerValue = labMarkerOptions.includes(labMarker) ? labMarker : '';
   return (
     <div
       data-testid="mobile-app"
+      data-screen={tab.toLowerCase()}
       className={`
   kidney-app max-w-[430px] min-h-[100dvh] [margin:auto] bg-[#fafbf7] relative
   overflow-x-clip shadow-[0_0_70px_#34473709] w-full
@@ -203,465 +281,106 @@ function App() {
     >
       <main className="kidney-main [padding:9px_24px_110px] max-[360px]:px-[18px]">
         {tab === 'Home' && (
-          <>
-            <div
-              data-ui="page-title"
-              className={`
-  kidney-home-intro
-  [&_h1]:font-[family-name:Manrope,_sans-serif] [&_h1]:text-[length:var(--type-display)]
-  [&_h1]:tracking-[-1.6px] [&_h1]:font-[500] [&_h1]:leading-[1.2]
-  [&_h1]:[margin:14px_0_12px] [&_p]:text-[length:var(--type-label)] [&_p]:text-[#869086]
-  max-[360px]:[&_h1]:text-[length:var(--type-display)]
-`}
-            >
-              <div
-                data-ui="eyebrow"
-                className="text-[length:var(--type-label)] tracking-[1.55px] font-[650] text-[#7d897e]"
-              >
-                {new Date()
-                  .toLocaleDateString('en-US', {
-                    weekday: 'long',
-                    month: 'long',
-                    day: 'numeric',
-                  })
-                  .toUpperCase()}
-              </div>
-              <h1>
-                Hey, {profile.name.split(' ')[0]}! <span aria-hidden="true">👋</span>
-              </h1>
-              <p>Small, consistent habits for healthier kidneys.</p>
-              <span className="bean-home-mascot">
-                <BeanMascot size={52} />
-              </span>
-            </div>
-            <div className="flex items-center gap-[7px] text-[length:var(--type-label)] text-[#8a9388] [margin:23px_0_17px]">
-              <span className="h-[5px] w-[5px] bg-[#7d997b] rounded-full" />
-              Your daily space for kidney health{' '}
-              {!auth?.currentUser && (
-                <span
-                  className={`
-  ml-[auto] text-[length:var(--type-label)] tracking-[1px] [border:1px_solid_#dfe5d8] [padding:3px_5px]
-  rounded-[4px] text-[#7a8a70]
-`}
-                >
-                  DEMO
-                </span>
-              )}
-            </div>
-            <section className="kidney-water-card bg-[#edf2e9] [border:1px_solid_#e2e9dc] rounded-[18px] [padding:19px_19px_0] overflow-hidden">
-              <div
-                className={`
-  flex justify-between items-center [&_>_span:first-child]:flex
-  [&_>_span:first-child]:gap-[7px] [&_>_span:first-child]:items-center
-  [&_>_span:first-child]:text-[length:var(--type-label)] [&_>_span:first-child]:font-[550]
-  [&_>_span:first-child]:text-[#55715a]
-`}
-              >
-                <span>
-                  <Droplet size={18} />
-                  Today’s fluid intake
-                </span>
-                <span className="text-[length:var(--type-label)] tracking-[1px] text-[#83917d]">
-                  TODAY
-                </span>
-              </div>
-              <div
-                className={`
-  flex justify-between items-center [padding:17px_0_20px] [&_p]:text-[length:var(--type-label)]
-  [&_p]:text-[#85927f] [&_p]:mt-[7px]
-`}
-              >
-                <div>
-                  <div
-                    className={`
-  font-[family-name:Manrope] text-[length:var(--type-display)] tracking-[-1px] leading-[1.15]
-  [&_span]:font-[family-name:DM_Sans] [&_span]:text-[length:var(--type-label)] [&_span]:text-[#85927f]
-  [&_span]:tracking-[0]
-`}
-                  >
-                    {daily('fluids').length ? water.toLocaleString() : '—'}
-                    <span> ml</span>
-                  </div>
-                  <p>
-                    {daily('fluids').length
-                      ? `Across ${daily('fluids').length} entries`
-                      : 'Your first sip starts here'}
-                  </p>
-                </div>
-                <div
-                  className={`
-  w-[79px] h-[79px] [border:1px_solid_#d6e2d0] grid place-items-center rounded-full
-  bg-[#e3ecdd] text-[#769574] relative mr-[4px]
-`}
-                >
-                  <Droplet size={48} strokeWidth={1.3} />
-                  <span className="absolute w-[52px] h-[8px] bottom-[9px] [border:1px_solid_#76957433] rounded-full" />
-                </div>
-              </div>
-              <div
-                className={`
-  [border-top:1px_solid_#dce5d6] [padding:12px_0] flex items-center justify-between
-  gap-[8px] [&_>_span]:text-[length:var(--type-label)] [&_>_span]:text-[#8a9683] [&_button]:bg-[#5c785b]
-  [&_button]:rounded-[7px] [&_button]:text-white [&_button]:[padding:8px_10px]
-  [&_button]:flex [&_button]:items-center [&_button]:gap-[4px]
-  [&_button]:text-[length:var(--type-label)] [&_button]:whitespace-nowrap
-  max-[360px]:[&>span]:text-[length:var(--type-label)]
-`}
-              >
-                <span>
-                  {profile.prescribedFluidTargetMl
-                    ? `Your prescribed target: ${profile.prescribedFluidTargetMl} ml`
-                    : 'Every entry helps tell your story.'}
-                </span>
-                <button
-                  className={`
-  cursor-pointer touch-manipulation outline-offset-4 disabled:opacity-[0.45]
-  disabled:cursor-wait
-`}
-                  onClick={() => open('fluids')}
-                >
-                  <Plus size={16} />
-                  Log water
-                </button>
-              </div>
-            </section>
-            <div
-              data-ui="section-heading"
-              className={`
-  flex items-center justify-between [margin:26px_0_14px] gap-[10px]
-  [&_h2]:font-[family-name:Manrope] [&_h2]:text-[length:var(--type-label)] [&_h2]:font-[700]
-  [&_h2]:tracking-[-0.3px] [&_>_span]:text-[length:var(--type-label)] [&_>_span]:text-[#96a08f]
-`}
-            >
-              <h2>Your daily snapshot</h2>
-              <span>One step at a time</span>
-            </div>
-            <div className="grid grid-cols-[1fr_1fr] gap-[12px]">
-              <div className="kidney-stat-card bg-white [border:1px_solid_#e9ece4] rounded-[14px] [padding:16px_14px] flex flex-col items-start">
-                <span
-                  data-ui="metric-icon"
-                  className="w-[32px] h-[32px] rounded-[10px] grid place-items-center mb-[12px] bg-[#edf2f4] text-[#8099a4]"
-                >
-                  <Wind size={19} />
-                </span>
-                <span className="text-[length:var(--type-label)] text-[#879084]">
-                  Urination
-                </span>
-                <div
-                  className={`
-  font-[family-name:Manrope] text-[length:var(--type-title)] font-[550] [margin:8px_0] leading-[1]
-  [&_small]:font-[family-name:DM_Sans] [&_small]:text-[length:var(--type-label)] [&_small]:font-[400]
-  [&_small]:text-[#96a08f]
-`}
-                >
-                  {urine.length || '—'} <small>{urine.length ? 'times today' : ''}</small>
-                </div>
-                <span className="text-[length:var(--type-label)] text-[#9aa294]">
-                  {output.length
-                    ? `${output.reduce((s, r) => s + r.volumeMl!, 0)} ml recorded output`
-                    : 'No volume recorded'}
-                </span>
-              </div>
-              <div className="kidney-stat-card bg-white [border:1px_solid_#e9ece4] rounded-[14px] [padding:16px_14px] flex flex-col items-start">
-                <span
-                  data-ui="metric-icon"
-                  className="w-[32px] h-[32px] rounded-[10px] grid place-items-center mb-[12px] bg-[#f8eeeb] text-[#b2877d]"
-                >
-                  <Heart size={19} />
-                </span>
-                <span className="text-[length:var(--type-label)] text-[#879084]">
-                  Blood pressure
-                </span>
-                <div
-                  className={`
-  font-[family-name:Manrope] text-[length:var(--type-title)] font-[550] [margin:8px_0] leading-[1]
-  [&_small]:font-[family-name:DM_Sans] [&_small]:text-[length:var(--type-label)] [&_small]:font-[400]
-  [&_small]:text-[#96a08f]
-`}
-                >
-                  {bp ? `${bp.systolic}/${bp.diastolic}` : '—'}{' '}
-                  <small>{bp ? 'mmHg' : ''}</small>
-                </div>
-                <span className="text-[length:var(--type-label)] text-[#9aa294]">
-                  {bp ? new Date(bp.measuredAt).toLocaleDateString() : 'No reading yet'}
-                </span>
-              </div>
-            </div>
-            <div
-              className={`
-  flex! items-center! gap-[12px]! [padding:17px_1px_16px]!
-  [border-bottom:1px_solid_#e8ebe2]! mt-[7px]! cursor-pointer!
-  [&_[data-ui=metric-icon]]:[margin:0]! [&_>_div]:flex-1! [&_>_svg]:text-[#9aa58f]!
-`}
-              onClick={() => {
-                setCategory('labs');
-                setPeriod('All');
-                setReportsOpen(false);
+          <HomeScreen
+            profile={profile}
+            rows={rows}
+            loading={loading}
+            onLog={open}
+            onBean={() => setTab('Agent')}
+            onMedicines={() => setTab('Medicines')}
+            onRecords={(kind) => {
+              setMedicalView(null);
+              setReportsOpen(false);
+              if (kind === 'logs') setTab('Logs');
+              else {
+                if (kind) setCategory(kind);
                 setTab('Records');
-              }}
-            >
-              <span
-                data-ui="metric-icon"
-                className="w-[32px] h-[32px] rounded-[10px] grid place-items-center mb-[12px] bg-[#f6f2e8] text-[#ac9971]"
-              >
-                <FlaskConical size={19} />
-              </span>
-              <div>
-                <span className="text-[length:var(--type-label)] text-[#879084]">
-                  Latest lab results
-                </span>
-                <div
-                  className={`
-  flex gap-[17px] text-[length:var(--type-label)] mt-[5px] text-[#8c9588] [&_b]:font-[500]
-  [&_b]:text-[#485740] [&_b]:ml-[5px] max-[360px]:gap-[8px]
-`}
-                >
-                  <span>
-                    Creatinine <b>{creat ? `${creat.value} ${creat.unit}` : '—'}</b>
-                  </span>
-                  <span>
-                    eGFR <b>{egfr ? `${egfr.value} ${egfr.unit}` : '—'}</b>
-                  </span>
-                </div>
-              </div>
-              <ChevronRight size={17} />
-            </div>
-            <div
-              data-ui="section-heading"
-              className={`
-  flex items-center justify-between [margin:26px_0_14px] gap-[10px]
-  [&_h2]:font-[family-name:Manrope] [&_h2]:text-[length:var(--type-label)] [&_h2]:font-[700]
-  [&_h2]:tracking-[-0.3px] [&_>_span]:text-[length:var(--type-label)] [&_>_span]:text-[#96a08f]
-`}
-            >
-              <h2>A moment to log</h2>
-            </div>
-            <div
-              className={`
-  grid grid-cols-[repeat(4,_1fr)] gap-[7px] [&_button]:text-[length:var(--type-label)]
-  [&_button]:text-[#7f897b] [&_button]:flex [&_button]:flex-col
-  [&_button]:items-center [&_button]:gap-[9px] [&_button_>_span]:relative
-  [&_button_>_span]:w-[52px] [&_button_>_span]:h-[49px] [&_button_>_span]:grid
-  [&_button_>_span]:place-items-center [&_button_>_span]:[border:1px_solid_#e4e9de]
-  [&_button_>_span]:bg-[#f2f5ed] [&_button_>_span]:rounded-[14px]
-  [&_button_>_span]:text-[#71856a] [&_[data-ui=plus]]:absolute
-  [&_[data-ui=plus]]:bottom-[9px] [&_[data-ui=plus]]:right-[9px]
-  [&_[data-ui=plus]]:bg-[#f2f5ed] [&_[data-ui=plus]]:rounded-full
-  [&_[data-ui=plus]]:stroke-[3]
-`}
-            >
-              {kinds.map((k) => {
-                const Icon = icons[k];
-                return (
-                  <button
-                    className={`
-  kidney-quick-log
-  cursor-pointer touch-manipulation outline-offset-4 disabled:opacity-[0.45]
-  disabled:cursor-wait
-`}
-                    key={k}
-                    onClick={() => open(k)}
-                  >
-                    <span>
-                      <Icon size={21} />
-                      <Plus data-ui="plus" className="" size={11} />
-                    </span>
-                    {k === 'fluids'
-                      ? 'Water'
-                      : k === 'urine'
-                        ? 'Urination'
-                        : k === 'labs'
-                          ? 'Lab result'
-                          : 'Blood pressure'}
-                  </button>
-                );
-              })}
-            </div>
-            <button
-              className={`
-  cursor-pointer touch-manipulation outline-offset-4 disabled:opacity-[0.45]
-  disabled:cursor-wait kidney-agent-promo mt-[27px]! w-full! [padding:20px_15px]! bg-[#f0f1e7]!
-  [border:1px_solid_#e8e9dc]! rounded-[15px]! flex! gap-[12px]! items-start!
-  text-left! [&_[data-ui=eyebrow]]:text-[length:var(--type-label)]!
-  [&_[data-ui=eyebrow]]:tracking-[1.1px]! [&_[data-ui=eyebrow]]:text-[#9c9e85]!
-  [&_h3]:font-[family-name:Manrope]! [&_h3]:text-[length:var(--type-label)]! [&_h3]:font-[650]!
-  [&_h3]:[margin:7px_0]! [&_p]:text-[length:var(--type-label)]! [&_p]:text-[#999c88]!
-`}
-              onClick={() => setTab('Agent')}
-            >
-              <span className="text-[#879274] mt-[3px]">
-                <BeanMascot size={32} />
-              </span>
-              <div>
-                <span
-                  data-ui="eyebrow"
-                  className="text-[length:var(--type-label)] tracking-[1.55px] font-[650] text-[#7d897e]"
-                >
-                  A LITTLE SUPPORT, ALWAYS
-                </span>
-                <h3>Your health, in conversation.</h3>
-                <p>Log a moment. Ask a question. Find clarity.</p>
-                <span className="flex items-center gap-[8px] text-[length:var(--type-label)] text-[#657957] mt-[15px] font-[550]">
-                  Talk to your companion <ArrowRight size={15} />
-                </span>
-              </div>
-            </button>
-            <div
-              data-ui="section-heading"
-              className={`
-  flex items-center justify-between [margin:26px_0_14px] gap-[10px]
-  [&_h2]:font-[family-name:Manrope] [&_h2]:text-[length:var(--type-label)] [&_h2]:font-[700]
-  [&_h2]:tracking-[-0.3px] [&_>_span]:text-[length:var(--type-label)] [&_>_span]:text-[#96a08f]
-`}
-            >
-              <h2>Recent activity</h2>
-              <button
-                className={`
-  cursor-pointer touch-manipulation outline-offset-4 disabled:opacity-[0.45]
-  disabled:cursor-wait flex items-center gap-[4px] text-[length:var(--type-label)] text-[#7a8c6f]
-  [padding:5px_0]
-`}
-                onClick={() => setTab('Records')}
-              >
-                View all <ArrowUpRight size={13} />
-              </button>
-            </div>
-            {loading ? (
-              <p className="[padding:25px] text-[#929d87] text-[length:var(--type-label)]">
-                Gathering your day…
-              </p>
-            ) : recent.length ? (
-              recent.map((r) => {
-                const Icon = icons[r.kind];
-                return (
-                  <div
-                    className={`
-  flex items-center gap-[11px] [padding:12px_0] [border-bottom:1px_solid_#eef0e8]
-  [&_div]:flex-1 [&_div]:flex [&_div]:flex-col [&_div]:gap-[4px] [&_b]:text-[length:var(--type-label)]
-  [&_b]:font-[500] [&_div_span]:text-[length:var(--type-label)] [&_div_span]:text-[#929a8c]
-  [&_time]:text-[length:var(--type-label)] [&_time]:text-[#929a8c]
-`}
-                    key={r.id}
-                  >
-                    <span className="w-[32px] h-[32px] rounded-[10px] bg-[#eef3e9] text-[#819776] grid place-items-center">
-                      <Icon size={18} />
-                    </span>
-                    <div>
-                      <b>{r.marker || labels[r.kind]}</b>
-                      <span>{display(r)}</span>
-                    </div>
-                    <time>{time(r.measuredAt)}</time>
-                  </div>
-                );
-              })
-            ) : (
-              <div
-                className={`
-  text-center [padding:28px_8px] text-[#92a184] [&_>_svg]:[margin:auto_auto_10px]
-  [&_p]:text-[length:var(--type-label)] [&_p]:text-[#7e8977] [&_p]:leading-[1.8] [&_span]:block
-  [&_span]:text-[length:var(--type-label)] [&_span]:mt-[3px] [&_span]:text-[#a0a794] [&_h3]:text-[length:var(--type-label)]
-  [&_h3]:[margin:10px_0]
-`}
-              >
-                <Leaf size={24} />
-                <p>A fresh start for your records.</p>
-                <span>Your first entry will appear here.</span>
-              </div>
-            )}
-            <p className="flex gap-[5px] justify-center mt-[27px] text-[length:var(--type-label)] text-[#a7ae9b]">
-              <Leaf size={12} />
-              Small moments. A clearer picture.
-            </p>
-          </>
+                if (kind === 'labs') setPeriod('All');
+              }
+            }}
+          />
         )}
         {tab === 'Records' && (
-          <>
+          <div className="exact-records">
             <header className="bean-records-heading">
-              <h1>My records</h1>
-              <p>Your health, in one place.</p>
-            </header>
-            <div className="bean-records-navigation">
-              <div className="bean-records-tabs" aria-label="Records sections">
+              <h1>
+                {medicalView === 'documents'
+                  ? 'Documents'
+                  : reportsOpen
+                    ? 'Lab reports'
+                    : 'Records'}
+              </h1>
+              <p>
+                {medicalView === 'documents'
+                  ? 'Your reports, prescriptions & notes'
+                  : reportsOpen
+                    ? 'Original reports & reviewed results'
+                    : 'Logs, labs & patterns'}
+              </p>
+              {!medicalView && !reportsOpen ? (
+                <button className="stitch-header-action" onClick={() => open(category)}>
+                  <Plus size={16} /> Log
+                </button>
+              ) : (
                 <button
-                  aria-pressed={!medicalView && !reportsOpen}
+                  className="stitch-header-action"
                   onClick={() => {
                     setMedicalView(null);
                     setReportsOpen(false);
+                    setInitialReportId(null);
                   }}
                 >
-                  Measurements
+                  Back
                 </button>
-                <button
-                  aria-pressed={
-                    medicalView === 'documents' ||
-                    medicalView === 'prescriptions' ||
-                    reportsOpen
-                  }
-                  onClick={() => {
-                    setMedicalView('documents');
-                    setReportsOpen(false);
-                  }}
-                >
-                  Documents
-                </button>
-              </div>
-              {!medicalView && !reportsOpen && (
-                <div className="bean-measurement-types" aria-label="Measurement types">
-                  {kinds.map((k) => {
-                    const Icon = icons[k];
-                    return (
-                      <button
-                        key={k}
-                        aria-pressed={category === k}
-                        onClick={() => {
-                          setCategory(k);
-                          if (k === 'labs') setPeriod('All');
-                        }}
-                      >
-                        <Icon size={16} />
-                        {labels[k]}
-                      </button>
-                    );
-                  })}
-                </div>
               )}
-              <details className="bean-records-more" hidden>
-                <summary>More records</summary>
-                <div>
-                  {(
-                    [
-                      ['prescriptions', 'Prescriptions'],
-                      ['care', 'Tests & visits'],
-                      ['timeline', 'Timeline'],
-                    ] as const
-                  ).map(([view, title]) => (
+            </header>
+            <div className="bean-records-navigation">
+              {!medicalView && !reportsOpen && (
+                <div className="stitch-view-tabs" role="tablist" aria-label="Record view">
+                  {(['analytics', 'history'] as const).map((view) => (
                     <button
                       key={view}
-                      onClick={(e) => {
-                        setMedicalView(view);
-                        setReportsOpen(false);
-                        e.currentTarget.closest('details')?.removeAttribute('open');
-                      }}
+                      role="tab"
+                      aria-selected={recordView === view}
+                      onClick={() => setRecordView(view)}
                     >
-                      {title}
+                      {view === 'analytics' ? 'Analytics' : 'History'}
                     </button>
                   ))}
-                  <button
-                    onClick={(e) => {
-                      setMedicalView(null);
-                      setInitialReportId(null);
-                      setReportsOpen(true);
-                      e.currentTarget.closest('details')?.removeAttribute('open');
-                    }}
-                  >
-                    Reports
-                  </button>
                 </div>
-              </details>
+              )}
+              {!medicalView && !reportsOpen && (
+                <div className="exact-category-pills" aria-label="Record categories">
+                  {(
+                    [
+                      ['fluids', 'Fluids & output'],
+                      ['blood-pressure', 'Vitals & symptoms'],
+                      ['labs', 'Labs'],
+                    ] as const
+                  ).map(([value, text]) => (
+                    <button
+                      key={value}
+                      aria-pressed={
+                        value === 'fluids'
+                          ? category === 'fluids' || category === 'urine'
+                          : category === value
+                      }
+                      onClick={() => {
+                        setCategory(value);
+                        if (value === 'labs') setPeriod('All');
+                      }}
+                    >
+                      {text}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             {medicalView ? (
               <React.Suspense fallback={<p role="status">Loading medical records…</p>}>
                 <MedicalSection
+                  timezone={profile.timezone}
+                  onAskBean={() => setTab('Agent')}
                   key={medicalView}
                   view={medicalView}
                   onChanged={() => void refresh()}
@@ -681,62 +400,79 @@ function App() {
                   setCategory('labs');
                   setPeriod('All');
                   setHighlightedLab(id);
+                  setRecordView('history');
                 }}
               />
             ) : (
               <>
-                <div
-                  data-ui="section-heading"
-                  className={`
-  flex items-center justify-between [margin:26px_0_14px] gap-[10px]
-  [&_h2]:font-[family-name:Manrope] [&_h2]:text-[length:var(--type-label)] [&_h2]:font-[700]
-  [&_h2]:tracking-[-0.3px] [&_>_span]:text-[length:var(--type-label)] [&_>_span]:text-[#96a08f]
-`}
-                >
-                  <h2>{labels[category]}</h2>
-                  <button
-                    className={`
-  cursor-pointer touch-manipulation outline-offset-4 disabled:opacity-[0.45]
-  disabled:cursor-wait flex items-center gap-[4px] bg-[#607e5c] text-white
-  text-[length:var(--type-label)] [padding:8px_10px] rounded-[8px]
-`}
-                    onClick={() => open(category)}
-                  >
-                    <Plus size={15} />
-                    Add entry
-                  </button>
-                </div>
-                <div
-                  className={`
-  [&_[data-selected=true]]:bg-[#e7eee0] [&_[data-selected=true]]:text-[#536f48]
-  bg-[#eff2e9] flex [padding:4px] rounded-[10px] mb-[18px] [&_button]:flex-1
-  [&_button]:rounded-[7px] [&_button]:[padding:8px] [&_button]:text-[length:var(--type-label)]
-  [&_[data-selected=true]]:bg-white
-  [&_[data-selected=true]]:shadow-[0_1px_4px_#00000008]
-`}
-                >
-                  {['Day', 'Week', 'Month', 'All'].map((p) => (
-                    <button
-                      className={`
-  cursor-pointer touch-manipulation outline-offset-4 disabled:opacity-[0.45]
-  disabled:cursor-wait
-`}
-                      data-selected={period === p}
-                      onClick={() => setPeriod(p)}
-                      key={p}
+                <div className="exact-record-context">
+                  <span>
+                    {category === 'labs'
+                      ? 'Labs'
+                      : category === 'blood-pressure'
+                        ? 'Vitals & symptoms'
+                        : 'Fluids & output'}{' '}
+                    · {rows[category].length} entries
+                  </span>
+                  <label>
+                    <span className="sr-only">Filter records by period</span>
+                    <select
+                      aria-label="Filter records by period"
+                      value={period}
+                      onChange={(event) => setPeriod(event.target.value as Period)}
                     >
-                      {p}
-                    </button>
-                  ))}
+                      <option value="Day">Today</option>
+                      <option value="Week">Last 7 days</option>
+                      <option value="Month">Last 30 days</option>
+                      <option value="All">All time</option>
+                    </select>
+                  </label>
                 </div>
-                {category === 'labs' && (
-                  <p className="mb-[14px] text-[length:var(--type-label)] leading-[1.8] text-[#8a9681]">
-                    Your saved lab measurements. Add a report in Documents to include
-                    more.
-                  </p>
-                )}
+                <div
+                  className="bean-measurement-types exact-parameters"
+                  aria-label={category === 'labs' ? 'Biomarker' : 'Measurement types'}
+                >
+                  {category === 'labs'
+                    ? labMarkerOptions.map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          aria-pressed={labMarkerValue === m}
+                          onClick={() => setLabMarker(m)}
+                        >
+                          {m}
+                        </button>
+                      ))
+                    : (category === 'fluids' || category === 'urine'
+                        ? ['fluids', 'urine']
+                        : ['blood-pressure', 'logs']
+                      ).map((value) => {
+                        const k = value as Kind;
+                        return (
+                          <button
+                            key={k}
+                            aria-pressed={category === k}
+                            onClick={() => {
+                              if (k === 'logs') setTab('Logs');
+                              else setCategory(k);
+                            }}
+                          >
+                            {k === 'fluids'
+                              ? 'Fluids'
+                              : k === 'blood-pressure'
+                                ? 'BP'
+                                : k === 'logs'
+                                  ? 'Symptoms'
+                                  : labels[k]}
+                          </button>
+                        );
+                      })}
+                </div>
                 <RecordList
+                  view={recordView}
                   key={category}
+                  marker={labMarkerValue}
+                  onMarkerChange={setLabMarker}
                   onShowAll={() => setPeriod('All')}
                   rows={rows[category]}
                   highlightedId={highlightedLab}
@@ -763,16 +499,65 @@ function App() {
                 />
               </>
             )}
+          </div>
+        )}
+        {tab === 'Logs' && (
+          <>
+            <header className="bean-records-heading">
+              <h1>Logs</h1>
+              <p>Keep track of changes in how you feel and other health events.</p>
+            </header>
+            <p className="mb-[18px] text-[length:var(--type-label)] leading-[1.8] text-[#8a9681]">
+              Record anything you want to remember, such as palpitations, dehydration, or
+              a side effect. These are personal notes, not a medical assessment.
+            </p>
+            <div
+              data-ui="section-heading"
+              className="flex items-center justify-between [margin:20px_0_14px] gap-[10px]"
+            >
+              <h2 className="font-[family-name:var(--font-ui)] text-[length:var(--type-label)] font-[700]">
+                Log history
+              </h2>
+              <button
+                className="flex items-center gap-[4px] rounded-[8px] bg-[#607e5c] [padding:8px_10px] text-[length:var(--type-label)] text-white"
+                onClick={() => open('logs')}
+              >
+                <Plus size={15} />
+                Log event
+              </button>
+            </div>
+            <PeriodFilter
+              value={logPeriod}
+              onChange={setLogPeriod}
+              label="Filter logs by period"
+            />
+            <RecordList
+              key="logs"
+              rows={rows.logs}
+              kind="logs"
+              period={logPeriod}
+              zone={profile.timezone}
+              loading={loading}
+              edit={(record) => open('logs', record)}
+              remove={async (record) => {
+                if (!confirm('Delete this log entry? This cannot be undone.')) return;
+                try {
+                  await api('logs/' + record.id, { method: 'DELETE' });
+                  setToast('Log entry deleted');
+                  void refresh();
+                } catch (e) {
+                  setError((e as Error).message);
+                }
+              }}
+            />
           </>
         )}
         {tab === 'Medicines' && (
           <>
-            <header className="bean-records-heading">
-              <h1>Medicines</h1>
-              <p>Your medicines, dose times, and daily tracking.</p>
-            </header>
             <React.Suspense fallback={<p role="status">Loading medicines…</p>}>
               <MedicalSection
+                timezone={profile.timezone}
+                onAskBean={() => setTab('Agent')}
                 view="medications"
                 onChanged={() => void refresh()}
                 onOpenLabs={(id) => {
@@ -798,6 +583,7 @@ function App() {
               }
             >
               <AgentScreen
+                onExit={() => setTab('Home')}
                 timezone={profile.timezone}
                 onRecordsChanged={() => void refresh()}
               />
@@ -808,7 +594,16 @@ function App() {
           <div className="kidney-profile">
             <header className="kidney-profile-heading">
               <h1>Profile</h1>
-              <p>Your details and preferences.</p>
+              <p>
+                {profile.name || 'Your profile'}
+                {profile.dateOfBirth
+                  ? ' · Born ' +
+                    new Date(profile.dateOfBirth + 'T12:00:00').toLocaleDateString(
+                      undefined,
+                      { month: 'short', day: 'numeric', year: 'numeric' },
+                    )
+                  : ''}
+              </p>
             </header>
             <section className="kidney-profile-account" aria-label="Your account">
               <span className="kidney-profile-avatar" aria-hidden="true">
@@ -839,6 +634,11 @@ function App() {
             ) : (
               <ProfileForm
                 profile={profile}
+                onDocuments={() => {
+                  setTab('Records');
+                  setMedicalView('documents');
+                  setReportsOpen(false);
+                }}
                 save={async (p) => {
                   const saved = await api<Profile>('profile', {
                     method: 'PATCH',
@@ -978,9 +778,9 @@ function App() {
   cursor-pointer touch-manipulation outline-offset-4 disabled:opacity-[0.45]
   disabled:cursor-wait
 `}
-            data-active={tab === name}
+            data-active={tab === name || (tab === 'Logs' && name === 'Records')}
             data-bean={name === 'Agent'}
-            aria-label={name === 'Agent' ? 'Bean' : undefined}
+            aria-label={name === 'Agent' ? 'Ask Bean' : undefined}
             onClick={() => {
               setTab(name);
               setError('');
@@ -991,7 +791,7 @@ function App() {
             <span>
               <Icon size={21} />
             </span>
-            {name !== 'Agent' && name}
+            {name !== 'Agent' ? name : <b className="stitch-ask-label">Ask Bean</b>}
             {tab === name && <i />}
           </button>
         ))}
@@ -1010,6 +810,8 @@ function App() {
       )}
       {modal && (
         <LogModal
+          key={edit?.id ?? 'new'}
+          onKindChange={setModal}
           kind={modal}
           record={edit}
           close={() => setModal(null)}
@@ -1019,7 +821,6 @@ function App() {
               headers: { 'Idempotency-Key': key },
               body: JSON.stringify(data),
             });
-            setModal(null);
             setToast(edit ? 'Entry updated' : 'A little moment, recorded');
             void refresh();
           }}
@@ -1032,6 +833,9 @@ function RecordList({
   rows,
   kind,
   period,
+  view = 'both',
+  marker = '',
+  onMarkerChange = () => {},
   edit,
   remove,
   loading = false,
@@ -1041,8 +845,11 @@ function RecordList({
   zone = Intl.DateTimeFormat().resolvedOptions().timeZone,
 }: {
   rows: HealthRecord[];
+  view?: 'analytics' | 'history' | 'both';
   kind: Kind;
   period: string;
+  marker?: string;
+  onMarkerChange?: (marker: string) => void;
   edit: (r: HealthRecord) => void;
   remove: (r: HealthRecord) => Promise<void>;
   zone?: string;
@@ -1051,17 +858,11 @@ function RecordList({
   onShowAll?: () => void;
   onOpenReport?: (id: string) => void;
 }) {
-  const [date, setDate] = useState(''),
-    [selectedMarker, setMarker] = useState(''),
-    [selectedUnit, setSelectedUnit] = useState(''),
+  const [selectedUnit, setSelectedUnit] = useState(''),
     [selectedSpecimen, setSelectedSpecimen] = useState('');
-  const markerOptions = [
-    ...new Set([
-      ...rows.map((r) => r.marker).filter((m): m is string => !!m),
-      ...markers,
-    ]),
-  ];
-  const marker = markerOptions.includes(selectedMarker) ? selectedMarker : '';
+  useEffect(() => {
+    setSelectedUnit('');
+  }, [marker]);
   if (loading)
     return (
       <p
@@ -1076,66 +877,49 @@ function RecordList({
   const filtered = rows.filter(
     (r) =>
       (kind !== 'labs' || !marker || r.marker === marker) &&
-      (!date || dateKey(r.measuredAt, zone) === date) &&
       (period === 'All' ||
         (dateKey(r.measuredAt, zone) >=
           dateKey(new Date(Date.now() - (days - 1) * 86400000).toISOString(), zone) &&
           dateKey(r.measuredAt, zone) <= dateKey(new Date().toISOString(), zone))),
   );
-  const chartRows = kind === 'labs' && !marker ? [] : filtered;
+  const chartRows = kind === 'logs' || (kind === 'labs' && !marker) ? [] : filtered;
   const units = [...new Set(chartRows.map((r) => r.unit ?? ''))];
   const unit = units.includes(selectedUnit) ? selectedUnit : units[0];
   const unitRows = chartRows.filter((r) => kind !== 'labs' || (r.unit ?? '') === unit);
   const specimens = [...new Set(unitRows.map((r) => r.specimenType ?? ''))];
   const specimen = specimens.includes(selectedSpecimen) ? selectedSpecimen : specimens[0];
-  const chart = dailyChart(
-    unitRows.filter((r) => kind !== 'labs' || (r.specimenType ?? '') === specimen),
-    kind,
-    zone,
-  );
+  const recordedChart =
+    kind === 'logs'
+      ? []
+      : dailyChart(
+          unitRows.filter((r) => kind !== 'labs' || (r.specimenType ?? '') === specimen),
+          kind,
+          zone,
+        );
+  const today = dateKey(new Date().toISOString(), zone);
+  const rangeStart =
+    period === 'Day'
+      ? today
+      : period === 'Week'
+        ? dateKey(new Date(Date.now() - 6 * 86400000).toISOString(), zone)
+        : period === 'Month'
+          ? dateKey(new Date(Date.now() - 29 * 86400000).toISOString(), zone)
+          : null;
+  const chart =
+    recordedChart.length && rangeStart
+      ? fillDailyChart(recordedChart, rangeStart, today)
+      : recordedChart;
+  const chartTicks = chart.length
+    ? [
+        ...new Set([
+          chart[0].day,
+          chart[Math.floor((chart.length - 1) / 2)].day,
+          chart[chart.length - 1].day,
+        ]),
+      ]
+    : [];
   return (
     <>
-      <label
-        className={`
-  flex items-center justify-between text-[length:var(--type-label)] text-[#8c9683] mb-[15px]
-  [&_input]:w-[155px] [&_input]:[margin:0]
-`}
-      >
-        Filter by date
-        <input
-          className={`
-  block w-full min-w-0 rounded-[9px] border border-[#dfe5d8] bg-white p-[12px]
-  text-[#485640] mt-[8px] outline-offset-4
-`}
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-        />
-      </label>
-      {kind === 'labs' && (
-        <label className="block text-[length:var(--type-label)] text-[#64748b] mb-[15px]">
-          Biomarker
-          <select
-            className={`
-  block w-full min-w-0 rounded-[9px] border border-[#dfe5d8] bg-white p-[12px]
-  text-[#485640] mt-[8px] outline-offset-4
-`}
-            value={marker}
-            aria-label="Biomarker"
-            onChange={(e) => {
-              setMarker(e.target.value);
-              setSelectedUnit('');
-            }}
-          >
-            <option value="">All biomarkers</option>
-            {markerOptions.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
       {kind === 'labs' && units.length > 1 && (
         <label
           className={`
@@ -1177,7 +961,7 @@ function RecordList({
           </select>
         </label>
       )}
-      {chart.length > 0 && (
+      {view !== 'history' && chart.length > 0 && (
         <div className="[padding:20px_0] [&_>_span]:text-[length:var(--type-label)] [&_>_span]:text-[#8a977f]">
           <span>
             {kind === 'labs'
@@ -1190,8 +974,30 @@ function RecordList({
                 ? 'Daily recorded total (ml)'
                 : 'Latest reading each day'}
           </span>
+          <div className="stitch-record-summary">
+            <strong>
+              {kind === 'fluids'
+                ? filtered
+                    .reduce((total, row) => total + (row.amountMl ?? 0), 0)
+                    .toLocaleString()
+                : kind === 'urine'
+                  ? filtered.length
+                  : kind === 'blood-pressure'
+                    ? `${recordedChart.at(-1)?.systolic ?? '—'}/${recordedChart.at(-1)?.diastolic ?? '—'}`
+                    : (recordedChart.at(-1)?.value ?? '—')}
+            </strong>
+            <span>
+              {kind === 'fluids'
+                ? 'mL recorded'
+                : kind === 'urine'
+                  ? 'recorded events'
+                  : kind === 'blood-pressure'
+                    ? 'mmHg · latest recorded'
+                    : `${unit || 'no unit'} · latest recorded`}
+            </span>
+          </div>
           <ResponsiveContainer width="100%" height={150}>
-            <AreaChart data={chart}>
+            <ComposedChart data={chart}>
               <defs>
                 <linearGradient id="sage" x1="0" x2="0" y1="0" y2="1">
                   <stop offset="0%" stopColor="#7b9e89" stopOpacity={0.3} />
@@ -1200,25 +1006,36 @@ function RecordList({
               </defs>
               <XAxis
                 dataKey="day"
-                tickFormatter={chartDayLabel}
+                ticks={chartTicks}
+                tick={ChartAxisTick}
+                interval={0}
                 axisLine={false}
                 tickLine={false}
               />
               <Tooltip />
-              <Area
-                type="linear"
-                dot={{ r: 3 }}
-                connectNulls={false}
-                dataKey="value"
-                stroke="#527e63"
-                fill="url(#sage)"
-                strokeWidth={2}
-              />
-            </AreaChart>
+              {kind === 'fluids' || kind === 'urine' ? (
+                <Bar
+                  dataKey="value"
+                  fill="#171717"
+                  maxBarSize={32}
+                  radius={[6, 6, 0, 0]}
+                />
+              ) : (
+                <Area
+                  type="linear"
+                  dot={{ r: 3 }}
+                  connectNulls={false}
+                  dataKey="value"
+                  stroke="#171717"
+                  fill="#f0f0f0"
+                  strokeWidth={2}
+                />
+              )}
+            </ComposedChart>
           </ResponsiveContainer>
         </div>
       )}
-      {filtered.length ? (
+      {view !== 'analytics' && filtered.length ? (
         filtered.map((r) => (
           <div
             className={`
@@ -1233,8 +1050,11 @@ function RecordList({
             data-highlighted={r.id === highlightedId}
           >
             <div>
-              <b>{r.marker || labels[kind]}</b>
+              <b>{r.description || r.marker || labels[kind]}</b>
               <strong>{display(r)}</strong>
+              {kind === 'logs' && r.location && <span>Location: {r.location}</span>}
+              {kind === 'logs' && r.duration && <span>Duration: {r.duration}</span>}
+              {kind === 'logs' && r.notes && <span>Note: {r.notes}</span>}
               {r.sourceType?.startsWith('report') && (
                 <span>
                   Imported from a user-reviewed report
@@ -1276,7 +1096,7 @@ function RecordList({
             </button>
           </div>
         ))
-      ) : (
+      ) : !filtered.length || (view === 'analytics' && !chart.length) ? (
         <div
           className={`
   text-center [padding:28px_8px] text-[#92a184] [&_>_svg]:[margin:auto_auto_10px]
@@ -1288,17 +1108,16 @@ function RecordList({
           <Activity size={28} />
           <h3>
             {rows.length
-              ? 'No measurements match these filters.'
-              : 'Your story starts with one entry.'}
+              ? 'No entries match these filters.'
+              : kind === 'logs'
+                ? 'Your health log is ready when you need it.'
+                : 'Your story starts with one entry.'}
           </h3>
           {rows.length ? (
             <>
               <button
                 className="mt-[12px] cursor-pointer rounded-[8px] border border-[#dce5d5] px-[12px] py-[9px] text-[length:var(--type-label)] text-[#607756]"
-                onClick={() => {
-                  setDate('');
-                  onShowAll?.();
-                }}
+                onClick={() => onShowAll?.()}
               >
                 Show all dates
               </button>
@@ -1306,7 +1125,7 @@ function RecordList({
                 <button
                   className="mt-[12px] ml-[8px] cursor-pointer rounded-[8px] border border-[#dce5d5] px-[12px] py-[9px] text-[length:var(--type-label)] text-[#607756]"
                   onClick={() => {
-                    setMarker('');
+                    onMarkerChange('');
                     setSelectedUnit('');
                   }}
                 >
@@ -1317,22 +1136,26 @@ function RecordList({
           ) : (
             <p>
               {kind === 'labs'
-                ? 'Add a measurement, or review and confirm an uploaded report in Reports.'
-                : 'No records in this period. Add a measurement whenever you’re ready.'}
+                ? 'Add a result here, or review a report in Lab reports.'
+                : kind === 'logs'
+                  ? 'Add an entry whenever you want to remember a health event.'
+                  : 'No records in this period. Add a measurement whenever you’re ready.'}
             </p>
           )}
         </div>
-      )}
+      ) : null}
     </>
   );
 }
 function LogModal({
   kind,
+  onKindChange,
   record,
   close,
   save,
 }: {
   kind: Kind;
+  onKindChange: (kind: Kind) => void;
   record: HealthRecord | null;
   close: () => void;
   save: (data: unknown, key: string) => Promise<void>;
@@ -1340,7 +1163,26 @@ function LogModal({
   const [requestKey] = useState(() => crypto.randomUUID());
   const [saving, setSaving] = useState(false),
     [error, setError] = useState('');
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
+  const closeTimer = useRef<number | null>(null);
   const [selectedMarker, setSelectedMarker] = useState(record?.marker || 'Creatinine');
+  useEffect(() => {
+    setError('');
+  }, [kind]);
+  useEffect(
+    () => () => {
+      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+    },
+    [],
+  );
+  const requestClose = () => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    closeTimer.current = window.setTimeout(close, reduced ? 0 : 240);
+  };
   const suggestedUnits = labUnits[knownMarker(selectedMarker)!] || [];
   const localDate = (s: string) => {
     const d = new Date(s);
@@ -1353,19 +1195,15 @@ function LogModal({
       className={`
   kidney-log-overlay fixed [inset:0] left-[50%] [transform:translateX(-50%)] w-[min(430px,_100%)]
   bg-[#263d3055] backdrop-blur-[3px] z-[50] flex items-end
+  ${closing ? 'is-closing' : ''}
 `}
-      onClick={close}
+      onClick={requestClose}
     >
       <section
-        className={`
-  [&_label]:block! [&_label]:text-[length:var(--type-label)]! [&_label]:mb-[18px]! w-full! bg-[#fafbf7]!
-  rounded-[24px_24px_0_0]!
-  [padding:12px_24px_calc(25px_+_env(safe-area-inset-bottom))]! max-h-[90dvh]!
-  overflow-auto! [&_[data-ui=section-heading]]:mt-[18px]! [&_form]:mt-[25px]!
-`}
+        className="exact-log-sheet"
         role="dialog"
         aria-modal="true"
-        aria-label={'Log ' + labels[kind]}
+        aria-label={`${record ? 'Edit' : 'Log'} ${kind === 'logs' ? 'health event' : labels[kind]}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-[35px] h-[4px] bg-[#d7ddce] rounded-[3px] [margin:auto]" />
@@ -1373,27 +1211,52 @@ function LogModal({
           data-ui="section-heading"
           className={`
   flex items-center justify-between [margin:26px_0_14px] gap-[10px]
-  [&_h2]:font-[family-name:Manrope] [&_h2]:text-[length:var(--type-label)] [&_h2]:font-[700]
+  [&_h2]:font-[family-name:var(--font-ui)] [&_h2]:text-[length:var(--type-label)] [&_h2]:font-[700]
   [&_h2]:tracking-[-0.3px] [&_>_span]:text-[length:var(--type-label)] [&_>_span]:text-[#96a08f]
 `}
         >
-          <h2>
-            {record ? 'Edit' : 'Log'} {labels[kind].toLowerCase()}
-          </h2>
+          <h2>{record ? 'Edit entry' : 'Log'}</h2>
           <button
             className={`
   cursor-pointer touch-manipulation outline-offset-4 disabled:opacity-[0.45]
   disabled:cursor-wait [padding:6px] text-[#8b9981]
 `}
-            onClick={close}
+            onClick={requestClose}
             aria-label="Close"
           >
             <X size={21} />
           </button>
         </div>
         <p className="text-[#9aa38f] text-[length:var(--type-label)]">
-          One small entry. A clearer picture.
+          What would you like to note?
         </p>
+        {!record && (
+          <div
+            className="stitch-filter-pills stitch-log-kinds"
+            role="group"
+            aria-label="Entry type"
+          >
+            {kinds.map((value) => (
+              <button
+                key={value}
+                disabled={saving}
+                aria-label={labels[value]}
+                aria-pressed={kind === value}
+                onClick={() => onKindChange(value)}
+              >
+                {value === 'fluids'
+                  ? 'Fluids'
+                  : value === 'blood-pressure'
+                    ? 'BP'
+                    : value === 'logs'
+                      ? 'Symptoms'
+                      : value === 'labs'
+                        ? 'Lab'
+                        : 'Urination'}
+              </button>
+            ))}
+          </div>
+        )}
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -1427,9 +1290,21 @@ function LogModal({
                 unit: form.get('unit'),
                 notes: form.get('notes'),
               };
+            if (kind === 'logs') {
+              const intensity = String(form.get('intensity') ?? '');
+              data = {
+                measuredAt,
+                description: form.get('description'),
+                intensity: intensity ? Number(intensity) : null,
+                location: String(form.get('location') ?? '').trim() || null,
+                duration: String(form.get('duration') ?? '').trim() || null,
+                notes: form.get('notes'),
+              };
+            }
             setSaving(true);
             try {
               await save(data, requestKey);
+              requestClose();
             } catch (err) {
               setError((err as Error).message);
             } finally {
@@ -1454,6 +1329,25 @@ function LogModal({
                   defaultValue={record?.amountMl || 250}
                 />
               </label>
+              <div className="stitch-amount-presets" aria-label="Amount presets">
+                {[150, 250, 350].map((amount) => (
+                  <button
+                    key={amount}
+                    type="button"
+                    onClick={(event) => {
+                      const input = event.currentTarget.form?.elements.namedItem(
+                        'amountMl',
+                      ) as HTMLInputElement | null;
+                      if (input) {
+                        input.value = String(amount);
+                        input.focus();
+                      }
+                    }}
+                  >
+                    {amount} <span>ml</span>
+                  </button>
+                ))}
+              </div>
               <label>
                 Fluid type
                 <select
@@ -1582,22 +1476,83 @@ function LogModal({
               </div>
             </>
           )}
-          <label>
-            Date & time
-            <input
-              className={`
+          {kind === 'logs' && (
+            <>
+              <label>
+                What would you like to log?
+                <input
+                  className="block w-full min-w-0 rounded-[9px] border border-[#dfe5d8] bg-white p-[12px] text-[#485640] mt-[8px]"
+                  name="description"
+                  required
+                  maxLength={200}
+                  defaultValue={record?.description}
+                  placeholder="For example, palpitations or dehydration"
+                />
+              </label>
+              <label>
+                Intensity · optional, 1–10
+                <select
+                  className="block w-full min-w-0 rounded-[9px] border border-[#dfe5d8] bg-white p-[12px] text-[#485640] mt-[8px]"
+                  name="intensity"
+                  defaultValue={record?.intensity ?? ''}
+                >
+                  <option value="">Not rated</option>
+                  {Array.from({ length: 10 }, (_, index) => index + 1).map((level) => (
+                    <option key={level} value={level}>
+                      {level}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Location · optional
+                <input
+                  className="block w-full min-w-0 rounded-[9px] border border-[#dfe5d8] bg-white p-[12px] text-[#485640] mt-[8px]"
+                  name="location"
+                  maxLength={160}
+                  defaultValue={record?.location ?? ''}
+                  placeholder="Where did you notice it?"
+                />
+              </label>
+              <label>
+                Duration · optional
+                <input
+                  className="block w-full min-w-0 rounded-[9px] border border-[#dfe5d8] bg-white p-[12px] text-[#485640] mt-[8px]"
+                  name="duration"
+                  maxLength={120}
+                  defaultValue={record?.duration ?? ''}
+                  placeholder="For example, about 30 minutes"
+                />
+              </label>
+            </>
+          )}
+          <details className="exact-log-timestamp">
+            <summary>
+              <span>
+                {new Date(record?.measuredAt || new Date().toISOString()).toLocaleString(
+                  undefined,
+                  { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
+                )}
+              </span>
+              <span>Change</span>
+            </summary>{' '}
+            <label>
+              {kind === 'logs' ? 'When did it happen?' : 'Date & time'}
+              <input
+                className={`
   block w-full min-w-0 rounded-[9px] border border-[#dfe5d8] bg-white p-[12px]
   text-[#485640] mt-[8px] outline-offset-4
 `}
-              type="datetime-local"
-              name="measuredAt"
-              required
-              defaultValue={localDate(record?.measuredAt || new Date().toISOString())}
-            />
-          </label>
-          {(kind === 'urine' || kind === 'labs') && (
+                type="datetime-local"
+                name="measuredAt"
+                required
+                defaultValue={localDate(record?.measuredAt || new Date().toISOString())}
+              />
+            </label>
+          </details>
+          {(kind === 'urine' || kind === 'labs' || kind === 'logs') && (
             <label>
-              Notes{' '}
+              {kind === 'logs' ? 'Additional notes' : 'Notes'}{' '}
               <span className="text-[#9aa38f] text-[length:var(--type-label)]">
                 · optional
               </span>
@@ -1640,9 +1595,11 @@ function LogModal({
 }
 function ProfileForm({
   profile,
+  onDocuments,
   save,
 }: {
   profile: Profile;
+  onDocuments: () => void;
   save: (p: Profile) => Promise<void>;
 }) {
   const [error, setError] = useState('');
@@ -1685,120 +1642,117 @@ function ProfileForm({
         }
       }}
     >
-      <fieldset disabled={saving}>
-        <details
-          className="kidney-profile-disclosure"
-          aria-labelledby="profile-personal-title"
-        >
-          <summary>
-            <span className="kidney-profile-section-icon">
-              <User size={18} />
-            </span>
-            <div>
-              <h2 id="profile-personal-title">Personal details</h2>
-              <small>Name, birthday, language &amp; time zone</small>
-            </div>
-            <ChevronRight className="kidney-profile-chevron" size={18} />
-          </summary>
-          <div className="kidney-profile-disclosure-content">
-            <label>
-              Your name
-              <input
-                name="name"
-                autoComplete="name"
-                required
-                maxLength={80}
-                defaultValue={profile.name}
-              />
-            </label>
-            <label>
-              Date of birth <span>· optional</span>
-              <input
-                name="dob"
-                type="date"
-                autoComplete="bday"
-                defaultValue={profile.dateOfBirth || ''}
-              />
-            </label>
-            <label>
-              Language
-              <input
-                name="language"
-                required
-                maxLength={60}
-                defaultValue={profile.preferredLanguage}
-              />
-            </label>
-            <label>
-              Time zone
-              <input
-                name="timezone"
-                required
-                defaultValue={profile.timezone}
-                list="profile-timezones"
-                aria-describedby="profile-timezone-help"
-              />
-            </label>
-            <datalist id="profile-timezones">
-              {Array.from(
-                new Set([
-                  profile.timezone,
-                  Intl.DateTimeFormat().resolvedOptions().timeZone,
-                  'UTC',
-                  'Asia/Kolkata',
-                  'America/New_York',
-                  'Europe/London',
-                ]),
-              ).map((zone) => (
-                <option key={zone} value={zone} />
-              ))}
-            </datalist>
-            <p className="kidney-profile-help" id="profile-timezone-help">
-              Used to group your daily measurements.
-            </p>
-          </div>
-        </details>
-        <details
-          className="kidney-profile-disclosure"
-          aria-labelledby="profile-health-title"
-        >
-          <summary>
-            <span className="kidney-profile-section-icon kidney-profile-health-icon">
-              <Heart size={18} />
-            </span>
-            <div>
-              <h2 id="profile-health-title">Health context</h2>
-              <small>Optional history &amp; prescribed fluid target</small>
-            </div>
-            <ChevronRight className="kidney-profile-chevron" size={18} />
-          </summary>
-          <div className="kidney-profile-disclosure-content">
-            <label>
-              Kidney health history <span>· optional</span>
-              <textarea
-                name="history"
-                maxLength={4000}
-                rows={3}
-                placeholder="Anything you’d like to keep in context"
-                defaultValue={profile.medicalHistory}
-              />
-            </label>
-            <label>
-              Clinician-prescribed fluid target (ml)
+      <fieldset disabled={saving} className="stitch-profile-fields">
+        <section className="stitch-profile-target">
+          <label>
+            Clinician-prescribed fluid target (ml)
+            <div className="stitch-inline-quantity">
               <input
                 name="target"
+                aria-label="Clinician-prescribed fluid target (ml)"
                 type="number"
                 min="1"
                 step="any"
-                placeholder="e.g. 1500"
+                placeholder="Not set"
                 defaultValue={profile.prescribedFluidTargetMl ?? ''}
                 aria-describedby="profile-target-help"
               />
-            </label>
-            <p className="kidney-profile-help" id="profile-target-help">
-              Only add a target if your clinician has prescribed one.
-            </p>
+              <span>mL / day</span>
+            </div>
+          </label>
+          <p id="profile-target-help" className="kidney-profile-help">
+            Only add a target if your clinician has prescribed one.
+          </p>
+        </section>
+        <section className="exact-profile-markers">
+          <div>
+            <span>Daily markers on Home</span>
+            <small>5 active</small>
           </div>
+          <div className="exact-marker-chips">
+            {['Fluid', 'BP', 'Urine', 'Symptoms', 'Labs'].map((marker) => (
+              <span key={marker}>{marker}</span>
+            ))}
+          </div>
+        </section>
+        <section className="stitch-profile-timezone">
+          <label>
+            Time zone
+            <input
+              name="timezone"
+              required
+              defaultValue={profile.timezone}
+              list="profile-timezones"
+            />
+          </label>
+          <datalist id="profile-timezones">
+            {Array.from(
+              new Set([
+                profile.timezone,
+                Intl.DateTimeFormat().resolvedOptions().timeZone,
+                'UTC',
+                'Asia/Kolkata',
+                'America/New_York',
+                'Europe/London',
+              ]),
+            ).map((zone) => (
+              <option key={zone} value={zone} />
+            ))}
+          </datalist>
+        </section>
+        <button
+          type="button"
+          className="stitch-profile-document-link"
+          onClick={onDocuments}
+        >
+          <span>
+            <small>Documents &amp; reports</small>
+            <strong>Lab PDFs &amp; prescriptions</strong>
+          </span>
+          <ChevronRight size={18} />
+        </button>
+        <section className="exact-medical-background">
+          <label>
+            Kidney health history <span>· optional</span>
+            <textarea
+              name="history"
+              maxLength={4000}
+              rows={2}
+              placeholder="Medical background you want to keep in context"
+              defaultValue={profile.medicalHistory}
+            />
+          </label>
+        </section>
+        <details className="stitch-profile-personal">
+          <summary>Advanced care preferences</summary>
+          <label>
+            Your name
+            <input
+              name="name"
+              autoComplete="name"
+              required
+              maxLength={80}
+              defaultValue={profile.name}
+            />
+          </label>
+          <label>
+            Date of birth <span>· optional</span>
+            <input
+              name="dob"
+              type="date"
+              autoComplete="bday"
+              defaultValue={profile.dateOfBirth || ''}
+            />
+          </label>
+          <label>
+            Language
+            <input
+              name="language"
+              required
+              maxLength={60}
+              defaultValue={profile.preferredLanguage}
+            />
+          </label>
         </details>
       </fieldset>
       {error && (
@@ -1807,12 +1761,12 @@ function ProfileForm({
         </p>
       )}
       <div className="kidney-profile-save-area">
-        {(dirty || saving) && (
+        {
           <button type="submit" disabled={saving} className="kidney-profile-save">
             <Check size={17} />
             {saving ? 'Saving…' : 'Save my profile'}
           </button>
-        )}
+        }
         <span role="status">
           {saving
             ? 'Saving your details…'
@@ -1830,7 +1784,7 @@ function ProfileForm({
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <AuthGate>
-      <App />
+      {window.location.pathname === '/knowledge' ? <KnowledgeStudio /> : <App />}
     </AuthGate>
   </React.StrictMode>,
 );

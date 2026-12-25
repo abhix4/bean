@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { createContext } from '../apps/api/src/agent/context';
 import { activeToolsForTurn } from '../apps/api/src/agent/tool-access';
+import {
+  validateFluidIntent,
+  type FluidIntentExtraction,
+} from '../apps/api/src/agent/fluid-intent';
 const writes = [
   'logFluidIntake',
   'logUrination',
   'logBloodPressure',
   'logLabResult',
+  'logHealthEvent',
   'prepareMedicationEntry',
   'logMedicationAdherence',
 ];
-function access(text: string) {
+function access(text: string, fluidExtraction?: FluidIntentExtraction) {
   const ctx = createContext(
     {
       userId: 'synthetic',
@@ -22,8 +27,21 @@ function access(text: string) {
     },
     text,
   );
+  if (fluidExtraction) ctx.fluidIntent = validateFluidIntent(fluidExtraction, ctx);
   return activeToolsForTurn([...writes, 'getHealthProfile', 'getLabResults'], ctx);
 }
+const fluidExtraction: FluidIntentExtraction = {
+  entries: [
+    {
+      sourceIndex: 0,
+      intent: 'record',
+      owner: 'self',
+      fluidType: 'water',
+      amountText: '250 ml',
+      timeAmbiguous: false,
+    },
+  ],
+};
 describe('per-turn recording capabilities', () => {
   it.each([
     'hey ther',
@@ -41,8 +59,11 @@ describe('per-turn recording capabilities', () => {
     'My father drank 250 ml of water',
     'Show my latest creatinine of 1.4 mg/dL',
     'I drank some water',
+    'Log 250ml tea',
     'My creatinine is 1.4',
     'My blood pressure was high',
+    'I am dehydrated',
+    'I have palpitations',
     'Tell me about my medical history in brief',
   ])('does not advertise any recording tools for %s', (text) => {
     expect(access(text).filter((name) => writes.includes(name))).toEqual([]);
@@ -58,18 +79,29 @@ describe('per-turn recording capabilities', () => {
       'prepareMedicationEntry',
     ],
     ['I took Cardace at 10 AM', 'logMedicationAdherence'],
+    ['I have a headache', ''],
+    ['Log my headache, severity 6/10 for two hours', 'logHealthEvent'],
+    ['Could you record nausea in my stomach?', 'logHealthEvent'],
+    ['Log my dehydration', 'logHealthEvent'],
+    ['Please add my palpitations to my log', 'logHealthEvent'],
   ])('exposes only the relevant recording capability for %s', (text, name) => {
-    expect(access(text).filter((entry) => writes.includes(entry))).toEqual([name]);
+    const expected = name ? [name] : [];
+    expect(
+      access(text, name === 'logFluidIntake' ? fluidExtraction : undefined).filter(
+        (entry) => writes.includes(entry),
+      ),
+    ).toEqual(expected);
   });
   it('retains read tools for questions and allows mixed recording + reading', () => {
     expect(access('What does my BP of 120/80 mean?')).toEqual([
       'getHealthProfile',
       'getLabResults',
     ]);
-    expect(access('Log 250 ml of water and tell me my latest creatinine')).toEqual([
-      'logFluidIntake',
-      'getHealthProfile',
-      'getLabResults',
-    ]);
+    expect(
+      access('Log 250 ml of water and tell me my latest creatinine', fluidExtraction),
+    ).toEqual(['logFluidIntake', 'getHealthProfile', 'getLabResults']);
+  });
+  it('requires a validated extraction instead of falling back to command wording', () => {
+    expect(access('Log 250 ml of water')).not.toContain('logFluidIntake');
   });
 });

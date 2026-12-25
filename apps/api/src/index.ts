@@ -9,19 +9,21 @@ import { repository } from './repositories/health';
 import { healthRoutes } from './routes/health';
 import { handleError } from './utils/http';
 import { verifyFirebaseToken } from './middleware/firebase';
-type Env = ReportEnvironment & {
-  DB: D1Database;
-  DEMO_MODE?: string;
-  FIREBASE_PROJECT_ID?: string;
-  GOOGLE_GENERATIVE_AI_API_KEY?: string;
-  GEMINI_MODEL?: string;
-  AGENT_HISTORY_MESSAGES?: string;
-  AGENT_CONTEXT_CHARS?: string;
-  AGENT_TIMEOUT_MS?: string;
-  AUTH_JWKS_URL?: string;
-  AUTH_ISSUER?: string;
-  AUTH_AUDIENCE?: string;
-};
+import { consumeDocumentJobs } from './services/documents/queue';
+import { createKnowledgeRoutes } from './routes/knowledge';
+import type { KnowledgeEnvironment } from './services/knowledge/adapters';
+type Env = ReportEnvironment &
+  KnowledgeEnvironment & {
+    DB: D1Database;
+    DEMO_MODE?: string;
+    FIREBASE_PROJECT_ID?: string;
+    AGENT_HISTORY_MESSAGES?: string;
+    AGENT_CONTEXT_CHARS?: string;
+    AGENT_TIMEOUT_MS?: string;
+    AUTH_JWKS_URL?: string;
+    AUTH_ISSUER?: string;
+    AUTH_AUDIENCE?: string;
+  };
 const app = new Hono<{
   Bindings: Env;
   Variables: {
@@ -31,12 +33,25 @@ const app = new Hono<{
 app.use('/api/*', async (c, next) =>
   bodyLimit({
     maxSize:
-      c.req.method === 'POST' &&
-      ['/api/reports', '/api/documents'].includes(new URL(c.req.url).pathname)
-        ? reportConfig(c.env).maxBytes + 65536
-        : /^\/api\/(prescriptions|medications)(?:\/|$)/.test(new URL(c.req.url).pathname)
-          ? 65536
-          : 32768,
+      c.req.method === 'PUT' &&
+      /^\/api\/admin\/knowledge\/sync\//.test(new URL(c.req.url).pathname)
+        ? 1024 * 1024
+        : c.req.method === 'POST' &&
+            new URL(c.req.url).pathname === '/api/admin/knowledge/documents'
+          ? 10 * 1024 * 1024 + 65536
+          : c.req.method === 'POST' &&
+              /^\/api\/admin\/knowledge\/documents\/[a-f0-9]{64}\/ingest$/.test(
+                new URL(c.req.url).pathname,
+              )
+            ? 2 * 1024 * 1024
+            : c.req.method === 'POST' &&
+                ['/api/reports', '/api/documents'].includes(new URL(c.req.url).pathname)
+              ? reportConfig(c.env).maxBytes + 65536
+              : /^\/api\/(prescriptions|medications)(?:\/|$)/.test(
+                    new URL(c.req.url).pathname,
+                  )
+                ? 65536
+                : 32768,
     onError: (ctx) =>
       ctx.json(
         {
@@ -146,4 +161,9 @@ app.route('/api', createReportRoutes());
 app.route('/api', createMedicalRoutes());
 app.route('/api', healthRoutes);
 app.route('/api', createAgentRoutes());
-export default app;
+app.route('/api', createKnowledgeRoutes());
+export default Object.assign(app, {
+  async queue(batch: MessageBatch<unknown>, env: Env) {
+    await consumeDocumentJobs([...batch.messages], env);
+  },
+});

@@ -125,14 +125,17 @@ try {
   );
   const origin = `http://127.0.0.1:${webPort}`;
   await ready(origin, web.child);
-  for (const test of [
-    'tests/browser.mjs',
-    'tests/daily-chart-browser.mjs',
-    'tests/agent-browser.mjs',
-    'tests/reports-browser.mjs',
-    'tests/medical-browser.mjs',
-    'tests/medication-chat-browser.mjs',
-  ]) {
+  const selectedTests = process.argv.slice(2);
+  for (const test of selectedTests.length
+    ? selectedTests
+    : [
+        'tests/browser.mjs',
+        'tests/daily-chart-browser.mjs',
+        'tests/agent-browser.mjs',
+        'tests/reports-browser.mjs',
+        'tests/medical-browser.mjs',
+        'tests/medication-chat-browser.mjs',
+      ]) {
     const output = await launch('node', [test], { BEAN_WEB_URL: origin }).finished;
     console.log(output.trim());
   }

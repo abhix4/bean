@@ -6,10 +6,12 @@ export type DocumentInput = {
   signal: AbortSignal;
 };
 export type Inspection = {
-  strategy: 'text_with_visual' | 'visual';
+  strategy: 'text_with_visual' | 'visual' | 'embedded_text' | 'ocr' | 'mixed';
   pages: {
     page: number;
     text: string;
+    nativeText?: string;
+    method?: 'embedded_text' | 'ocr';
     runs: { text: string; x: number; y: number; fontSize: number }[];
     reliable: boolean;
   }[];
@@ -20,7 +22,7 @@ export async function inspectDocument(input: DocumentInput): Promise<Inspection>
     return {
       strategy: 'visual',
       pages: [],
-      warnings: ['Image input requires visual extraction.'],
+      warnings: [],
     };
   try {
     // Bytes have already passed the shared file validator and access checks.
@@ -52,15 +54,13 @@ export async function inspectDocument(input: DocumentInput): Promise<Inspection>
     return {
       strategy: pages.every((p) => p.reliable) ? 'text_with_visual' : 'visual',
       pages,
-      warnings: pages.every((p) => p.reliable)
-        ? ['Text is supplementary; reading order and completeness are not guaranteed.']
-        : ['Incomplete, scanned or complex pages require visual verification.'],
+      warnings: [],
     };
   } catch {
     return {
       strategy: 'visual',
       pages: [],
-      warnings: ['Text inspection was unavailable; use visual processing.'],
+      warnings: [],
     };
   }
 }

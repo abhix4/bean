@@ -22,18 +22,10 @@
     "test": "Creatinine"
   },
   "missing-strength": {
-    "missing": [
-      "strength",
-      "genericName",
-      "startDate",
-      "endDate"
-    ]
+    "missing": ["strength", "genericName", "startDate", "endDate"]
   },
   "mixed": {
-    "types": [
-      "prescription",
-      "laboratory_report"
-    ],
+    "types": ["prescription", "laboratory_report"],
     "pages": 2
   },
   "handwritten": {

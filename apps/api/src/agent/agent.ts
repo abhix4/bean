@@ -1,4 +1,5 @@
 import { activeToolsForTurn } from './tool-access';
+import { extractFluidIntent } from './fluid-intent';
 import {
   streamText,
   smoothStream,
@@ -113,6 +114,16 @@ export async function runAgent(input: {
     },
     request.text,
   );
+  const safe = safetyResponse(request.text);
+  if (!safe && input.model) {
+    ctx.fluidIntent = await extractFluidIntent({
+      model: input.model,
+      text: request.text,
+      ctx,
+      signal,
+    });
+    await ctx.assertActive();
+  }
   const agentTools = tools(health, ctx);
   const activeTools = activeToolsForTurn(
     Object.keys(agentTools) as (keyof typeof agentTools)[],
@@ -138,7 +149,6 @@ export async function runAgent(input: {
     metadata: { requestId: request.id, status: 'completed' },
   };
   const original = [...history, user];
-  const safe = safetyResponse(request.text);
   let failed = false;
   let finalState: AgentStatus = 'interrupted';
   let stream: ReadableStream<UIMessageChunk>;
@@ -178,12 +188,34 @@ export async function runAgent(input: {
               ? profile.name.trim()
               : null,
           sources: ctx.sources.map((text, sourceIndex) => ({ sourceIndex, text })),
+          fluidLogging: ctx.fluidIntent,
         }),
       messages: convertToModelMessages(validated, { ignoreIncompleteToolCalls: true }),
       tools: agentTools,
       activeTools,
       toolChoice: activeTools.length === 0 ? 'none' : 'auto',
-      stopWhen: stepCountIs(5),
+      prepareStep: ({ steps }) => {
+        // Finish eligible writes before allowing a total query so it cannot race
+        // a save. An attempted write is not retried automatically after failure.
+        const attempted = new Set(
+          steps
+            .flatMap((step) => step.toolCalls)
+            .filter((call) => call.toolName === 'logFluidIntake')
+            .map((call) => (call.input as { sourceIndex: number }).sourceIndex),
+        );
+        const pending = ctx.fluidIntent?.entries.some(
+          (entry) => !attempted.has(entry.sourceIndex),
+        );
+        return pending
+          ? {
+              activeTools: ['logFluidIntake'],
+              toolChoice: { type: 'tool', toolName: 'logFluidIntake' },
+            }
+          : {};
+      },
+      // Budget a save per eligible entry, a total query, and a prose reply.
+      // Extraction caps entries at 32; the overall turn timeout still applies.
+      stopWhen: stepCountIs(Math.max(5, (ctx.fluidIntent?.entries.length ?? 0) + 2)),
       maxRetries: 0,
       maxOutputTokens: 1800,
       experimental_transform: smoothStream({ chunking: 'word', delayInMs: 18 }),

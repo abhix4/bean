@@ -31,7 +31,7 @@ Updates and deletes of absent or foreign-owned records return the same 404. Prof
 | Method               | Path                                                            | Result                                                 |
 | -------------------- | --------------------------------------------------------------- | ------------------------------------------------------ |
 | GET / PATCH / DELETE | `/api/profile`                                                  | Read, partial update, delete profile and owned data    |
-| GET / POST           | `/api/fluids`, `/api/urine`, `/api/blood-pressure`, `/api/labs` | Paginated history / create                             |
+| GET / POST           | `/api/fluids`, `/api/urine`, `/api/blood-pressure`, `/api/labs`, `/api/logs` | Paginated history / create                             |
 | GET / PATCH / DELETE | Each collection followed by `/:id`                              | Read / partial update / delete owned measurement       |
 | GET                  | `/api/summary/daily?date=YYYY-MM-DD`                            | Local calendar day; defaults to today                  |
 | GET                  | `/api/summary/weekly?date=YYYY-MM-DD`                           | Seven local calendar dates ending on the selected date |
@@ -40,6 +40,8 @@ Updates and deletes of absent or foreign-owned records return the same 404. Prof
 | GET                  | `/api/labs/analytics/latest`                                    | Latest measurement per marker and exact unit           |
 
 History query parameters: `from` (inclusive ISO timestamp), `to` (exclusive ISO timestamp), `page` (default 1), `limit` (default 50, maximum 100), `order` (`asc` or `desc`). Labs additionally support `marker` and `unit`. Filters apply in SQL before pagination. Invalid ranges or units return 400. Ordering uses measurement time, creation time and ID to stabilize ties.
+
+Health logs are self-reported records with a required free-text description and optional 1–10 intensity, location, duration and notes. Enter them manually in the Logs tab or ask chat to record an event such as palpitations or dehydration. Chat only exposes its health-log tools for an explicit logging request and verifies supplied details against the current message; casual mentions are not saved. Health-log history is available to the agent as a read-only tool. These entries do not establish a diagnosis.
 
 Successes use `{ "data": ... }`. Lists add `{ "meta": { "page", "limit", "total", "hasMore" } }`. Creates return 201 and a Location header; reads, updates and deletes return 200. Invalid input is 400, missing/foreign records 404, and conflicting idempotency payloads 409. Central errors use `{ "error": { "code", "message", "details"? } }`.
 

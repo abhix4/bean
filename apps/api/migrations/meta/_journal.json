@@ -50,6 +50,20 @@
       "when": 1797779480586,
       "tag": "0006_source_medical_date",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797879438313,
+      "tag": "0007_add_symptom_logs",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797882288299,
+      "tag": "0008_rename_symptoms_to_logs",
+      "breakpoints": true
     }
   ]
 }

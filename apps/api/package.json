@@ -9,7 +9,7 @@
     "deploy": "wrangler deploy"
   },
   "dependencies": {
-    "@ai-sdk/google": "^2.0.40",
+    "@ai-sdk/google": "^2.0.116",
     "@cantoo/pdf-lib": "^2.11.1",
     "ai": "^5.0.100",
     "drizzle-orm": "^0.44.7",

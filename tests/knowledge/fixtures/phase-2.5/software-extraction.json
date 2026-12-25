@@ -1,0 +1,201 @@
+{
+  "schemaVersion": 1,
+  "sourceSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "parser": "synthetic-software-fixture-v1",
+  "pageCount": 4,
+  "warnings": ["SYNTHETIC_NOT_MEDICAL_EVIDENCE"],
+  "blocks": [
+    {
+      "id": "b0",
+      "kind": "text",
+      "text": "Synthetic block 0: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 1,
+      "pageEnd": 1
+    },
+    {
+      "id": "b1",
+      "kind": "text",
+      "text": "Synthetic block 1: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 1,
+      "pageEnd": 1
+    },
+    {
+      "id": "b2",
+      "kind": "text",
+      "text": "Synthetic block 2: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 1,
+      "pageEnd": 1
+    },
+    {
+      "id": "b3",
+      "kind": "text",
+      "text": "Synthetic block 3: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 1,
+      "pageEnd": 1
+    },
+    {
+      "id": "b4",
+      "kind": "text",
+      "text": "Synthetic block 4: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 1,
+      "pageEnd": 1
+    },
+    {
+      "id": "b5",
+      "kind": "text",
+      "text": "Synthetic block 5: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 1,
+      "pageEnd": 1
+    },
+    {
+      "id": "b6",
+      "kind": "text",
+      "text": "Synthetic block 6: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 2,
+      "pageEnd": 2
+    },
+    {
+      "id": "b7",
+      "kind": "text",
+      "text": "Synthetic block 7: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 2,
+      "pageEnd": 2
+    },
+    {
+      "id": "b8",
+      "kind": "text",
+      "text": "Synthetic block 8: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 2,
+      "pageEnd": 2
+    },
+    {
+      "id": "b9",
+      "kind": "text",
+      "text": "Synthetic block 9: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 2,
+      "pageEnd": 2
+    },
+    {
+      "id": "b10",
+      "kind": "text",
+      "text": "Synthetic block 10: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 2,
+      "pageEnd": 2
+    },
+    {
+      "id": "b11",
+      "kind": "text",
+      "text": "Synthetic block 11: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 2,
+      "pageEnd": 2
+    },
+    {
+      "id": "b12",
+      "kind": "text",
+      "text": "Synthetic block 12: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 3,
+      "pageEnd": 3
+    },
+    {
+      "id": "b13",
+      "kind": "text",
+      "text": "Synthetic block 13: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 3,
+      "pageEnd": 3
+    },
+    {
+      "id": "b14",
+      "kind": "text",
+      "text": "Synthetic block 14: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 3,
+      "pageEnd": 3
+    },
+    {
+      "id": "b15",
+      "kind": "text",
+      "text": "Synthetic block 15: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 3,
+      "pageEnd": 3
+    },
+    {
+      "id": "b16",
+      "kind": "text",
+      "text": "Synthetic block 16: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 3,
+      "pageEnd": 3
+    },
+    {
+      "id": "b17",
+      "kind": "text",
+      "text": "Synthetic block 17: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 3,
+      "pageEnd": 3
+    },
+    {
+      "id": "b18",
+      "kind": "text",
+      "text": "Synthetic block 18: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 4,
+      "pageEnd": 4
+    },
+    {
+      "id": "b19",
+      "kind": "text",
+      "text": "Synthetic block 19: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 4,
+      "pageEnd": 4
+    },
+    {
+      "id": "b20",
+      "kind": "text",
+      "text": "Synthetic block 20: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 4,
+      "pageEnd": 4
+    },
+    {
+      "id": "b21",
+      "kind": "text",
+      "text": "Synthetic block 21: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 4,
+      "pageEnd": 4
+    },
+    {
+      "id": "b22",
+      "kind": "text",
+      "text": "Synthetic block 22: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 4,
+      "pageEnd": 4
+    },
+    {
+      "id": "b23",
+      "kind": "text",
+      "text": "Synthetic block 23: 2.5 mg/dL unless excluded. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. Software fixture content. ",
+      "headingPath": ["Synthetic section"],
+      "pageStart": 4,
+      "pageEnd": 4
+    }
+  ]
+}

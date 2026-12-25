@@ -1,0 +1,72 @@
+[
+  {
+    "id": "glp-uncertainty",
+    "description": "Keep the proposed benefit beside the explicit lack-of-solid-data qualifier.",
+    "source": "intechopen-1175051",
+    "parts": [
+      {
+        "page": 9,
+        "quote": "These findings may point to additional possible renal protective mechanisms in diabetic kidney disease (DKD) [31]. Nevertheless, there is currently no solid data to support the impact of short- or longterm GLP-1R agonist therapy on circulating RAAS components."
+      }
+    ]
+  },
+  {
+    "id": "glp-eligibility",
+    "description": "Keep T2DM/CKD eligibility and the metformin/SGLT2i target-or-intolerance conditions in one statement.",
+    "source": "intechopen-1175051",
+    "parts": [
+      {
+        "page": 10,
+        "quote": "Kidney Disease Improving Global Outcomes (KDIGO) recommends long-acting GLP-1 receptor agonists for patients with type 2 diabetes mellitus (T2DM) and chronic kidney disease (CKD) who have not reached individualized glycemic targets despite using metformin and SGLT2i treatment, or who are unable to use those medications [35]."
+      }
+    ]
+  },
+  {
+    "id": "ptf-benefit-and-trials",
+    "description": "Keep the summary benefit statement and requirement for more trials together.",
+    "source": "intechopen-1175051",
+    "parts": [
+      {
+        "page": 9,
+        "quote": "In summary, PTF has been shown to have renoprotective properties in individuals with chronic kidney disease. To find out if PTF might improve renal outcomes in individuals undergoing proven-effective treatments, more clinical trials are required."
+      }
+    ]
+  },
+  {
+    "id": "natural-products-benefit-and-caution",
+    "description": "Candidate cross-paragraph context link: section benefit claims versus its later organ-toxicity and safe-use concerns.",
+    "source": "intechopen-1175051",
+    "parts": [
+      {
+        "page": 11,
+        "quote": "Plants, algae, and fungi have been used as natural remedies throughout history [42]. Natural products are regarded as an acceptable, cost-effective, readily available, and relatively safe source of many active pharmacological chemicals [43]. Many medicinal plants and their extracts have already been shown to improve kidney function via antioxidant action, with concomitant advantages for inflammation and fibrosis. For preclinical research, in vitro and in vivo tests with natural product-based medicines show some significant therapeutic advantages."
+      },
+      {
+        "page": 12,
+        "quote": "There is no disagreement that natural products represent a significant untapped source of novel CKD therapy. Clinical and preclinical trials of plant extracts have occasionally shown benefits; however, some research has also shown that plant extracts can cause chronic organ dysfunction when administered over time due to the presence of toxic compounds. Natural products are frequently regarded as safer than standard drugs, and many of our current medications are developed from herbs. Nonetheless, several researchers are concerned about their safe use."
+      }
+    ]
+  },
+  {
+    "id": "pd-benefit-and-involvement",
+    "description": "Keep proposed PD advantages and increased patient involvement together.",
+    "source": "intechopen-1175051",
+    "parts": [
+      {
+        "page": 13,
+        "quote": "Peritoneal dialysis is a more suggested procedure for patients than hemodialysis due to less physiological stress, does not require vascular access, and can be done at home, and the patients have more flexibility. Although this is the most suggested procedure, it still needs more patient involvement than in-center hemodialysis."
+      }
+    ]
+  },
+  {
+    "id": "capd-population-dose-units",
+    "description": "Keep adult eligibility, approximate dialysate volume, unit and frequency together.",
+    "source": "intechopen-1175051",
+    "parts": [
+      {
+        "page": 13,
+        "quote": "Continuous ambulatory peritoneal dialysis (CAPD) that does not require a machine for exchange. For an adult, approximately 2 to 3 L of dialysate can be used four to five times per day. Dialysate is a glucose solution for the process of osmosis."
+      }
+    ]
+  }
+]

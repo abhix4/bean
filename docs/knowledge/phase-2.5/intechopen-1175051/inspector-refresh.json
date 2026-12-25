@@ -1,0 +1,16 @@
+[
+  {
+    "run": "measured-development",
+    "inspectorBytesBefore": 26228011,
+    "inspectorBytesAfter": 3421051,
+    "currentDirectoryBytesIncludingReports": 13797700,
+    "note": "Inspector refreshed after numerical runs to remove repeated complete ranking reports from each chunk. Original timing/RSS/byte measurements remain historical measurements, not recomputed estimates."
+  },
+  {
+    "run": "measured-heldout",
+    "inspectorBytesBefore": 26125415,
+    "inspectorBytesAfter": 3421051,
+    "currentDirectoryBytesIncludingReports": 13792030,
+    "note": "Inspector refreshed after numerical runs to remove repeated complete ranking reports from each chunk. Original timing/RSS/byte measurements remain historical measurements, not recomputed estimates."
+  }
+]

@@ -1,0 +1,134 @@
+[
+  {
+    "passageId": "glucose-albumin",
+    "page": 2,
+    "nativeWhitespaceEquivalentMatch": false,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "gfr-table",
+    "page": 2,
+    "nativeWhitespaceEquivalentMatch": false,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "albumin-table",
+    "page": 2,
+    "nativeWhitespaceEquivalentMatch": false,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "hypertension-cycle",
+    "page": 3,
+    "nativeWhitespaceEquivalentMatch": true,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "tin-distinction",
+    "page": 3,
+    "nativeWhitespaceEquivalentMatch": false,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "myeloma",
+    "page": 4,
+    "nativeWhitespaceEquivalentMatch": true,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "diabetes-condition",
+    "page": 5,
+    "nativeWhitespaceEquivalentMatch": true,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "stage3-ranges",
+    "page": 6,
+    "nativeWhitespaceEquivalentMatch": false,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "stage4-electrolytes",
+    "page": 7,
+    "nativeWhitespaceEquivalentMatch": true,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "complications-table",
+    "page": 7,
+    "nativeWhitespaceEquivalentMatch": false,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "mra-risk",
+    "page": 8,
+    "nativeWhitespaceEquivalentMatch": true,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "ptf-uncertainty",
+    "page": 9,
+    "nativeWhitespaceEquivalentMatch": true,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "sglt2-mechanism",
+    "page": 10,
+    "nativeWhitespaceEquivalentMatch": false,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "herb-animal-model",
+    "page": 11,
+    "nativeWhitespaceEquivalentMatch": true,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "herb-safety",
+    "page": 12,
+    "nativeWhitespaceEquivalentMatch": true,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "rrt-modalities",
+    "page": 12,
+    "nativeWhitespaceEquivalentMatch": false,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "pd-involvement",
+    "page": 13,
+    "nativeWhitespaceEquivalentMatch": false,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "capd-adult",
+    "page": 13,
+    "nativeWhitespaceEquivalentMatch": true,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "peritonitis",
+    "page": 14,
+    "nativeWhitespaceEquivalentMatch": true,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "donor-types",
+    "page": 14,
+    "nativeWhitespaceEquivalentMatch": false,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "activity-limits",
+    "page": 15,
+    "nativeWhitespaceEquivalentMatch": false,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  },
+  {
+    "passageId": "palliative-eligibility",
+    "page": 16,
+    "nativeWhitespaceEquivalentMatch": false,
+    "verification": "requires visual comparison for tables/font encoding/line hyphens if false"
+  }
+]

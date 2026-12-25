@@ -1,0 +1,255 @@
+{
+  "version": "niddk-kidney-tests-developer-v1",
+  "reviewStatus": "developer-reviewed-not-clinical",
+  "sources": [
+    {
+      "id": "niddk-kidney-tests",
+      "file": "REQUIRES_LOCAL_ORIGINAL.pdf",
+      "sha256": "REQUIRES_LOCAL_SHA256",
+      "metadata": {
+        "title": "How well are your kidneys working? Explaining Your Kidney Test Results",
+        "publisher": "National Institute of Diabetes and Digestive and Kidney Diseases (NIDDK)",
+        "sourceType": "patient_education",
+        "sourceUrl": "https://www.niddk.nih.gov/-/media/Files/Health-Information/Health-Professionals/Kidney-Disease/ExplainingKidneyTestResults_EN.pdf",
+        "license": "NIDDK copyright-free educational content, attribution required; exclude third-party graphics/logos from derivative reuse. Development retrieval demonstration; February 2012 revision, not reviewed for current clinical guidance.",
+        "licenseUrl": "https://www.niddk.nih.gov/copyright",
+        "rightsConfirmed": true,
+        "containsPatientData": false,
+        "version": "NIH-12-6220-revised-2012-02",
+        "publicationYear": 2012,
+        "topics": ["laboratory-investigations", "chronic-kidney-disease"]
+      }
+    }
+  ],
+  "passages": [
+    {
+      "id": "gfr-definition",
+      "source": "niddk-kidney-tests",
+      "page": 1,
+      "quote": "GFR stands for glomerular filtration rate. GFR is a measure of how well your kidneys filter blood."
+    },
+    {
+      "id": "gfr-low",
+      "source": "niddk-kidney-tests",
+      "page": 1,
+      "quote": "A GFR below 60 may mean kidney disease.",
+      "qualifier": "may"
+    },
+    {
+      "id": "gfr-failure",
+      "source": "niddk-kidney-tests",
+      "page": 1,
+      "quote": "A GFR of 15 or lower may mean kidney failure.",
+      "qualifier": "may"
+    },
+    {
+      "id": "albumin-definition",
+      "source": "niddk-kidney-tests",
+      "page": 1,
+      "quote": "Albumin is a protein found in the blood. A healthy kidney does not let albumin pass into the urine.",
+      "qualifier": "does not"
+    },
+    {
+      "id": "albumin-high",
+      "source": "niddk-kidney-tests",
+      "page": 1,
+      "quote": "A urine albumin result above 30 may mean kidney disease.",
+      "qualifier": "may"
+    },
+    {
+      "id": "kidney-job",
+      "source": "niddk-kidney-tests",
+      "page": 2,
+      "quote": "You have two kidneys. Their main job is to filter wastes and extra water out of your blood to make urine."
+    },
+    {
+      "id": "risk-groups",
+      "source": "niddk-kidney-tests",
+      "page": 2,
+      "quote": "Kidney tests are very important for people who have diabetes, high blood pressure, or heart disease."
+    },
+    {
+      "id": "treatment-goals",
+      "source": "niddk-kidney-tests",
+      "page": 2,
+      "quote": "Keep your GFR from going down"
+    },
+    {
+      "id": "ckd-definition",
+      "source": "niddk-kidney-tests",
+      "page": 3,
+      "quote": "CKD (chronic kidney disease) means the kidneys are damaged and may no longer filter blood well.",
+      "qualifier": "may"
+    },
+    {
+      "id": "ckd-symptoms",
+      "source": "niddk-kidney-tests",
+      "page": 3,
+      "quote": "Most people with CKD have no symptoms until their kidneys are about to fail.",
+      "qualifier": "Most"
+    },
+    {
+      "id": "diabetes-condition",
+      "source": "niddk-kidney-tests",
+      "page": 3,
+      "quote": "controlling blood sugar if you have diabetes.",
+      "qualifier": "if you have diabetes"
+    },
+    {
+      "id": "transplant-limitation",
+      "source": "niddk-kidney-tests",
+      "page": 3,
+      "quote": "A kidney transplant is a treatment\u2014not a cure.",
+      "qualifier": "not a cure"
+    }
+  ],
+  "questions": [
+    {
+      "id": "dev-gfr",
+      "split": "development",
+      "query": "What does GFR stand for and measure?",
+      "relevant": [
+        {
+          "passageId": "gfr-definition",
+          "relevance": 1
+        }
+      ]
+    },
+    {
+      "id": "dev-low",
+      "split": "development",
+      "query": "Does a GFR below 60 definitely mean kidney disease?",
+      "relevant": [
+        {
+          "passageId": "gfr-low",
+          "relevance": 1
+        }
+      ]
+    },
+    {
+      "id": "dev-albumin",
+      "split": "development",
+      "query": "Why should albumin normally stay out of urine?",
+      "relevant": [
+        {
+          "passageId": "albumin-definition",
+          "relevance": 1
+        }
+      ]
+    },
+    {
+      "id": "dev-kidneys",
+      "split": "development",
+      "query": "What do the kidneys remove from blood to make urine?",
+      "relevant": [
+        {
+          "passageId": "kidney-job",
+          "relevance": 1
+        }
+      ]
+    },
+    {
+      "id": "dev-risk",
+      "split": "development",
+      "query": "Who particularly needs kidney tests?",
+      "relevant": [
+        {
+          "passageId": "risk-groups",
+          "relevance": 1
+        }
+      ]
+    },
+    {
+      "id": "dev-goal",
+      "split": "development",
+      "query": "What is one treatment goal for the GFR result?",
+      "relevant": [
+        {
+          "passageId": "treatment-goals",
+          "relevance": 1
+        }
+      ]
+    },
+    {
+      "id": "held-failure",
+      "split": "held-out",
+      "query": "What may a GFR of fifteen or less indicate?",
+      "relevant": [
+        {
+          "passageId": "gfr-failure",
+          "relevance": 1
+        }
+      ]
+    },
+    {
+      "id": "held-albumin",
+      "split": "held-out",
+      "query": "What might a urine albumin result above thirty suggest?",
+      "relevant": [
+        {
+          "passageId": "albumin-high",
+          "relevance": 1
+        }
+      ]
+    },
+    {
+      "id": "held-ckd",
+      "split": "held-out",
+      "query": "What does CKD mean for kidney filtering?",
+      "relevant": [
+        {
+          "passageId": "ckd-definition",
+          "relevance": 1
+        }
+      ]
+    },
+    {
+      "id": "held-symptoms",
+      "split": "held-out",
+      "query": "Could I have CKD without feeling any symptoms?",
+      "relevant": [
+        {
+          "passageId": "ckd-symptoms",
+          "relevance": 1
+        }
+      ]
+    },
+    {
+      "id": "held-diabetes",
+      "split": "held-out",
+      "query": "What condition applies to the leaflet advice about blood sugar control?",
+      "relevant": [
+        {
+          "passageId": "diabetes-condition",
+          "relevance": 1
+        }
+      ]
+    },
+    {
+      "id": "held-transplant",
+      "split": "held-out",
+      "query": "Does receiving a kidney transplant cure kidney disease?",
+      "relevant": [
+        {
+          "passageId": "transplant-limitation",
+          "relevance": 1
+        }
+      ]
+    },
+    {
+      "id": "held-related",
+      "split": "held-out",
+      "query": "What does CKD mean, and can it be present before symptoms?",
+      "relevant": [
+        {
+          "passageId": "ckd-definition",
+          "relevance": 1
+        },
+        {
+          "passageId": "ckd-symptoms",
+          "relevance": 1
+        }
+      ]
+    }
+  ]
+}

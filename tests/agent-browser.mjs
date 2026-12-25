@@ -14,7 +14,7 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 await page.goto(origin);
 await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
-await page.locator('nav').getByRole('button', { name: 'Bean', exact: true }).click();
+await page.locator('nav').getByRole('button', { name: 'Ask Bean', exact: true }).click();
 const composer = page.getByRole('textbox', { name: 'Message your companion' });
 await composer.waitFor();
 await page.getByRole('button', { name: /Check my fluids/ }).click();
@@ -48,15 +48,20 @@ if (!(await page.getByText('1 recorded entries', { exact: true }).isVisible()))
 await page.getByText('1 recorded entries', { exact: true }).waitFor();
 const assertComposerVisible = async () => {
   const composerBox = await page.locator('.kidney-chat-composer').boundingBox();
-  const navBox = await page.locator('nav').boundingBox();
-  assert.ok(composerBox && navBox);
+  assert.ok(composerBox);
+  const height = page.viewportSize().height;
   assert.ok(
-    composerBox.y + composerBox.height <= navBox.y,
-    'Composer stays above navigation',
+    composerBox.y + composerBox.height <= height,
+    'Composer stays inside viewport',
   );
   assert.ok(
-    navBox.y - (composerBox.y + composerBox.height) <= 36,
-    'Composer leaves only room for its footnote above navigation',
+    height - (composerBox.y + composerBox.height) <= 80,
+    'Composer stays near the bottom of full-screen chat',
+  );
+  assert.equal(
+    await page.locator('nav').isVisible(),
+    false,
+    'Full-screen conversation hides bottom navigation',
   );
 };
 await assertComposerVisible();
@@ -78,7 +83,7 @@ assert.equal(
 );
 await page.reload();
 await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
-await page.locator('nav').getByRole('button', { name: 'Bean', exact: true }).click();
+await page.locator('nav').getByRole('button', { name: 'Ask Bean', exact: true }).click();
 await page.getByText('Entry saved', { exact: true }).waitFor();
 if (!(await page.getByText('1 recorded entries', { exact: true }).isVisible()))
   await page.locator('.kidney-chat-supporting-records').last().locator('summary').click();
@@ -143,7 +148,7 @@ await page.route('**/api/conversations/*', (route) =>
 );
 await page.reload();
 await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
-await page.locator('nav').getByRole('button', { name: 'Bean', exact: true }).click();
+await page.locator('nav').getByRole('button', { name: 'Ask Bean', exact: true }).click();
 await page.getByText('Hey there! How can I help?', { exact: true }).waitFor();
 assert.equal(await page.getByText('Supporting records', { exact: true }).count(), 0);
 assert.equal(
@@ -167,7 +172,7 @@ await page.route('**/api/conversations/*', (route) =>
 );
 await page.reload();
 await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
-await page.locator('nav').getByRole('button', { name: 'Bean', exact: true }).click();
+await page.locator('nav').getByRole('button', { name: 'Ask Bean', exact: true }).click();
 await page.getByText(/This conversation could not be loaded/).waitFor();
 await composer.waitFor();
 await page.unroute('**/api/conversations/*');

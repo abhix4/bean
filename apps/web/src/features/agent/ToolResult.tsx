@@ -18,20 +18,26 @@ function RecordValue({
     marker?: string;
     value?: number;
     unit?: string;
+    description?: string;
+    intensity?: number | null;
+    location?: string | null;
+    duration?: string | null;
     sourceType?: string;
   };
 }) {
   return (
     <strong>
-      {record.amountMl !== undefined
-        ? value(record.amountMl, 'ml')
-        : record.systolic !== undefined
-          ? `${record.systolic}/${record.diastolic} mmHg`
-          : record.marker
-            ? `${record.marker}: ${record.value} ${record.unit}`
-            : record.volumeMl != null
-              ? value(record.volumeMl, 'ml')
-              : 'Urination event recorded'}
+      {record.description !== undefined
+        ? `${record.description}${record.intensity == null ? '' : ` · intensity ${record.intensity}/10`}${record.location ? ` · ${record.location}` : ''}${record.duration ? ` · ${record.duration}` : ''}`
+        : record.amountMl !== undefined
+          ? value(record.amountMl, 'ml')
+          : record.systolic !== undefined
+            ? `${record.systolic}/${record.diastolic} mmHg`
+            : record.marker
+              ? `${record.marker}: ${record.value} ${record.unit}`
+              : record.volumeMl != null
+                ? value(record.volumeMl, 'ml')
+                : 'Urination event recorded'}
       {record.sourceType?.startsWith('report') && (
         <small className="mt-[4px] block text-[length:var(--type-label)] font-normal text-[#8a9681]">
           Imported from a user-reviewed report
@@ -126,6 +132,7 @@ export function ToolResult({
     return (
       <div
         data-testid="health-tool-card"
+        data-tool-kind="error"
         className={`
   [padding:14px] mt-[12px] [border:1px_solid_#e2e9dc] rounded-[12px] bg-[#f4f7ee]
   whitespace-normal [overflow-wrap:anywhere] text-[length:var(--type-label)] [&_>_strong]:block
@@ -140,7 +147,11 @@ export function ToolResult({
   if (result.kind === 'medication-draft') return <MedicationEntryCard draft={result} />;
   if (result.kind === 'medical')
     return (
-      <div data-testid="health-tool-card" className="bean-medical-tool">
+      <div
+        data-testid="health-tool-card"
+        data-tool-kind={result.kind}
+        className="bean-medical-tool"
+      >
         <div className="bean-medical-tool-title">
           <Activity size={16} />
           {result.title}
@@ -165,6 +176,7 @@ export function ToolResult({
     return (
       <div
         data-testid="health-tool-card"
+        data-tool-kind={result.kind}
         className={`
   [padding:14px] mt-[12px] [border:1px_solid_#e2e9dc] rounded-[12px] bg-[#f4f7ee]
   whitespace-normal [overflow-wrap:anywhere] text-[length:var(--type-label)] [&_>_strong]:block
@@ -181,6 +193,7 @@ export function ToolResult({
     return (
       <div
         data-testid="health-tool-card"
+        data-tool-kind={result.kind}
         className={`
   [padding:14px] mt-[12px] [border:1px_solid_#e2e9dc] rounded-[12px] bg-[#f4f7ee]
   whitespace-normal [overflow-wrap:anywhere] text-[length:var(--type-label)] [&_>_strong]:block
@@ -203,6 +216,7 @@ export function ToolResult({
     return (
       <div
         data-testid="health-tool-card"
+        data-tool-kind={result.kind}
         className={`
   [padding:14px] mt-[12px] [border:1px_solid_#e2e9dc] rounded-[12px] bg-[#f4f7ee]
   whitespace-normal [overflow-wrap:anywhere] text-[length:var(--type-label)] [&_>_strong]:block
@@ -231,6 +245,7 @@ export function ToolResult({
     return (
       <div
         data-testid="health-tool-card"
+        data-tool-kind={result.kind}
         className={`
   [padding:14px] mt-[12px] [border:1px_solid_#e2e9dc] rounded-[12px] bg-[#f4f7ee]
   whitespace-normal [overflow-wrap:anywhere] text-[length:var(--type-label)] [&_>_strong]:block
@@ -249,6 +264,7 @@ export function ToolResult({
     return (
       <div
         data-testid="health-tool-card"
+        data-tool-kind={result.kind}
         className={`
   [padding:14px] mt-[12px] [border:1px_solid_#e2e9dc] rounded-[12px] bg-[#f4f7ee]
   whitespace-normal [overflow-wrap:anywhere] text-[length:var(--type-label)] [&_>_strong]:block
@@ -273,6 +289,7 @@ export function ToolResult({
     return (
       <div
         data-testid="health-tool-card"
+        data-tool-kind={result.kind}
         className={`
   [padding:14px] mt-[12px] [border:1px_solid_#e2e9dc] rounded-[12px] bg-[#f4f7ee]
   whitespace-normal [overflow-wrap:anywhere] text-[length:var(--type-label)] [&_>_strong]:block
@@ -282,11 +299,19 @@ export function ToolResult({
       >
         <div className="flex items-center gap-[7px] text-[#657d59] text-[length:var(--type-label)] font-[600] mb-[9px]">
           <Activity size={15} />
-          {result.category === 'blood-pressure'
-            ? 'Blood pressure history'
-            : 'Recorded history'}
+          {result.category === 'logs'
+            ? 'Health log history'
+            : result.category === 'blood-pressure'
+              ? 'Blood pressure history'
+              : 'Recorded history'}
         </div>
-        {!result.records.length && <span>No measurements in this range.</span>}
+        {!result.records.length && (
+          <span>
+            {result.category === 'logs'
+              ? 'No health log entries in this range.'
+              : 'No measurements in this range.'}
+          </span>
+        )}
         {result.category === 'blood-pressure' && (
           <Chart records={result.records} timezone={timezone} />
         )}{' '}
@@ -312,6 +337,7 @@ export function ToolResult({
     return (
       <div
         data-testid="health-tool-card"
+        data-tool-kind={result.kind}
         className={`
   [padding:14px] mt-[12px] [border:1px_solid_#e2e9dc] rounded-[12px] bg-[#f4f7ee]
   whitespace-normal [overflow-wrap:anywhere] text-[length:var(--type-label)] [&_>_strong]:block
@@ -353,6 +379,7 @@ export function ToolResult({
     return (
       <div
         data-testid="health-tool-card"
+        data-tool-kind={result.kind}
         className={`
   [padding:14px] mt-[12px] [border:1px_solid_#e2e9dc] rounded-[12px] bg-[#f4f7ee]
   whitespace-normal [overflow-wrap:anywhere] text-[length:var(--type-label)] [&_>_strong]:block
@@ -377,6 +404,7 @@ export function ToolResult({
     return (
       <div
         data-testid="health-tool-card"
+        data-tool-kind={result.kind}
         className={`
   [padding:14px] mt-[12px] [border:1px_solid_#e2e9dc] rounded-[12px] bg-[#f4f7ee]
   whitespace-normal [overflow-wrap:anywhere] text-[length:var(--type-label)] [&_>_strong]:block

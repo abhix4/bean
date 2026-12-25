@@ -86,14 +86,13 @@ export function createReportRoutes(override?: ReportExtractor) {
       .object({ consent: z.literal(true), password: z.string().max(1024).optional() })
       .strict()
       .parse(await c.req.json());
-    return c.json({
-      data: await service(c).extract(
-        id.parse(c.req.param('id')),
-        body.consent,
-        c.req.raw.signal,
-        body.password,
-      ),
-    });
+    const result = await service(c).extract(
+      id.parse(c.req.param('id')),
+      body.consent,
+      c.req.raw.signal,
+      body.password,
+    );
+    return c.json({ data: result }, result.status === 'processing' ? 202 : 200);
   });
   routes.get('/reports/:id/extractions', async (c) => {
     const q = paging

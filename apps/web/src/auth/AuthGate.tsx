@@ -35,41 +35,31 @@ function friendlyError(error: unknown) {
 }
 
 function WelcomeIllustration() {
+  const shape =
+    'M10,-88 C62,-88 88,-44 84,0 C80,46 58,90 8,88 C-34,86 -52,54 -40,26 C-30,4 -32,-12 -42,-30 C-56,-56 -32,-88 10,-88 Z';
   return (
-    <div className="kidney-welcome-art" aria-hidden="true">
-      <svg viewBox="0 0 360 220" role="presentation">
-        <defs>
-          <linearGradient id="welcome-sky" x1="0" x2="1" y1="0" y2="1">
-            <stop stopColor="#fff5a8" />
-            <stop offset="1" stopColor="#ffe000" />
-          </linearGradient>
-          <linearGradient id="welcome-water" x1="0" x2="1" y1="0" y2="1">
-            <stop stopColor="#1685ff" />
-            <stop offset="1" stopColor="#075ee8" />
-          </linearGradient>
-        </defs>
-        <rect width="360" height="220" rx="26" fill="url(#welcome-sky)" />
-        <circle cx="260" cy="72" r="44" fill="#ff9b00" />
-        <path
-          d="M0 121c37-27 79-31 122-12 33 15 62 19 96 4 41-18 83-14 142 6v101H0z"
-          fill="url(#welcome-water)"
-        />
-        <path
-          d="M0 169c43-18 75-15 112 4 37 18 76 16 117-2 48-21 85-16 131 3v46H0z"
-          fill="#ff9b00"
-        />
-        <path
-          d="M45 95c-15 0-23-15-14-26 7-8 20-7 26 1 7-11 24-9 27 3 13-1 20 13 11 22-7 7-20 5-30 5z"
-          fill="#fff"
-        />
-        <path
-          d="M202 130c-13 0-19-13-11-22 6-7 17-6 22 1 6-9 20-8 23 3 11-1 16 11 9 18-6 6-17 4-25 4z"
-          fill="#fff"
-        />
-        <circle cx="75" cy="59" r="4" fill="#fff" opacity=".8" />
-        <circle cx="318" cy="129" r="3" fill="#fff" opacity=".8" />
-      </svg>
-    </div>
+    <svg
+      className="stitch-auth-contours"
+      viewBox="0 0 390 844"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path d="M25 458 365 262M25 262 365 458" stroke="#ededed" />
+      <g transform="translate(195 360) rotate(-14) scale(1.18 .72)">
+        {[1.05, 1.42, 1.82, 2.24].map((scale, i) => (
+          <g
+            key={scale}
+            transform={'translate(' + -4 * i + ' ' + 14 * i + ') scale(' + scale + ')'}
+          >
+            <path
+              d={shape}
+              stroke={['#dcdcdc', '#e2e2e2', '#e9e9e9', '#f0f0f0'][i]}
+              strokeWidth="1.1"
+            />
+          </g>
+        ))}
+      </g>
+    </svg>
   );
 }
 
@@ -107,42 +97,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
   kidney-app kidney-auth max-w-[430px] [margin:auto] relative overflow-x-clip w-full
 `}
     >
-      <a
-        data-ui="brand"
-        className={`
-  cursor-pointer outline-offset-4 flex items-center gap-[8px]
-  font-[family-name:Manrope,_sans-serif] text-[length:var(--type-title)] font-[800] tracking-[-1.5px]
-`}
-      >
-        <span className="kidney-brand-mark" aria-hidden="true">
-          <BeanMascot size={32} />
-        </span>
-        Bean
-      </a>
       <WelcomeIllustration />
-      <div
-        className={`
-  [&_h1]:font-[family-name:Manrope,_sans-serif] [&_h1]:text-[length:var(--type-display)]
-  [&_h1]:tracking-[-1.6px] [&_h1]:font-[500] [&_h1]:leading-[1.2]
-  [&_h1]:[margin:14px_0_12px] [&_p]:text-[length:var(--type-label)] [&_p]:text-[#869086]
-  [padding:14px_0_25px] [&_h1]:text-[length:var(--type-display)]
-`}
-      >
-        <div
-          data-ui="eyebrow"
-          className="text-[length:var(--type-label)] tracking-[1.55px] font-[650] text-[#7d897e]"
-        >
-          A CALMER WAY TO CARE FOR YOUR KIDNEYS
-        </div>
-        <h1>Kidney care, made clear.</h1>
-        <p>Track habits, ask questions, and see your progress.</p>
-        <div className="kidney-welcome-features">
-          <span>Track</span>
-          <span>Ask</span>
-          <span>Progress</span>
-        </div>
+      <div className="stitch-auth-identity">
+        <span className="stitch-auth-mascot">
+          <BeanMascot size={56} />
+        </span>
+        <h1>Bean</h1>
+        <p>Calm kidney care, all in one.</p>
       </div>
-      <div>
+      <div className="stitch-auth-actions">
         <button
           type="button"
           className={`
@@ -203,20 +166,21 @@ export function AuthGate({ children }: { children: ReactNode }) {
         </p>
       )}
       {!auth && (
-        <div
-          className={`
+        <details
+          className={`stitch-auth-setup
   [border-top:1px_solid_#e3e9da] mt-[30px] pt-[26px] text-[#819176]
   [&_h3]:text-[length:var(--type-label)] [&_h3]:[margin:12px_0] [&_p]:text-[length:var(--type-label)] [&_p]:leading-[1.8]
   [&_p]:mb-[15px]
 `}
         >
+          <summary>Development sign-in setup</summary>
           <h3>Connect your Firebase project</h3>
           <p>
             Enable Google in Firebase Authentication, then add your web app’s public
             configuration to apps/web/.env.local. Set FIREBASE_PROJECT_ID on the API and
             restart pnpm dev. See README.md for the steps.
           </p>
-        </div>
+        </details>
       )}
       {!auth && import.meta.env.DEV && (
         <button
@@ -232,7 +196,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       )}
       <p className="flex gap-[5px] justify-center mt-[27px] text-[length:var(--type-label)] text-[#a7ae9b]">
         <Leaf size={12} />
-        Your health story, at your pace.
+        Private by default · AI extractions wait for your review.
       </p>
     </div>
   );

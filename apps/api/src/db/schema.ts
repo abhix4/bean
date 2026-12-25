@@ -83,6 +83,27 @@ export const bloodPressureLogs = sqliteTable(
     uniqueIndex('blood_pressure_logs_dedupe').on(t.userId, t.idempotencyKey),
   ],
 );
+export const healthLogs = sqliteTable(
+  'health_logs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    description: text('description').notNull(),
+    intensity: integer('intensity'),
+    location: text('location'),
+    duration: text('duration'),
+    notes: text('notes').notNull().default(''),
+    measuredAt: text('measured_at').notNull(),
+    createdAt: text('created_at').notNull(),
+    idempotencyKey: text('idempotency_key').notNull(),
+  },
+  (t) => [
+    index('health_logs_user_date').on(t.userId, t.measuredAt),
+    uniqueIndex('health_logs_dedupe').on(t.userId, t.idempotencyKey),
+  ],
+);
 export const labResults = sqliteTable(
   'lab_results',
   {

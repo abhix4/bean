@@ -607,25 +607,50 @@ export function medicalService(db: D1Database, userId: string) {
       const patch = z
         .object({
           revision: z.number().int().nonnegative(),
-          status: z.enum(['active', 'ended', 'discontinued']),
+          status: z.enum(['active', 'ended', 'discontinued']).optional(),
+          medication: z
+            .object({
+              ...medicationFieldsSchema.shape,
+              originalMedicationName: z.string().trim().min(1).max(200),
+            })
+            .strict()
+            .optional(),
           reason: z.string().trim().min(1).max(2000),
           confirm: z.literal(true),
         })
         .strict()
+        .refine((v) => v.status !== undefined || v.medication !== undefined, {
+          message: 'A status or medication details are required',
+        })
         .parse(input);
       await repo.assertActive();
       const { row, data } = await activeMedication(id),
         now = new Date().toISOString();
-      if (patch.status === 'active' && data.documentedAction === 'stop')
+      if (Number(row.revision) !== patch.revision)
+        throw new AppError(409, 'REVIEW_CONFLICT', 'Medication changed. Reload.');
+      const nextStatus = patch.status ?? data.status;
+      let payload = { ...data, status: nextStatus };
+      if (patch.medication) {
+        const item = medicationInputSchema.parse({
+          ...patch.medication,
+          status: nextStatus,
+        });
+        const blockers = validateMedication(item, 200).filter((w) => w.blocking);
+        if (blockers.length)
+          throw new AppError(
+            422,
+            'REVIEW_REQUIRED',
+            blockers.map((w) => w.message).join(' '),
+          );
+        payload = item;
+      }
+      if (payload.status === 'active' && payload.documentedAction === 'stop')
         throw new AppError(
           422,
           'DOCUMENTED_STOP',
           'Create a new explicitly prescribed medication record to record new instructions; the historical stopping instruction stays unchanged.',
         );
-      if (Number(row.revision) !== patch.revision)
-        throw new AppError(409, 'REVIEW_CONFLICT', 'Medication changed. Reload.');
-      const eventId = crypto.randomUUID(),
-        payload = { ...data, status: patch.status };
+      const eventId = crypto.randomUUID();
       const results = await db.batch([
         repo.statement(
           'INSERT INTO treatment_events (id,user_id,document_id,prescription_id,payload_json,idempotency_key,created_at,updated_at) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM medications WHERE id=? AND user_id=? AND revision=?) AND EXISTS (SELECT 1 FROM users WHERE id=? AND deletion_requested_at IS NULL)',
@@ -635,7 +660,9 @@ export function medicalService(db: D1Database, userId: string) {
             row.document_id,
             row.prescription_id,
             JSON.stringify({
-              title: 'Medication ' + patch.status + ': ' + data.originalMedicationName,
+              title: patch.status
+                ? 'Medication ' + patch.status + ': ' + data.originalMedicationName
+                : 'Medication details updated: ' + payload.originalMedicationName,
               date: now.slice(0, 10),
               notes: patch.reason,
               type: 'medication_change',

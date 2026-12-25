@@ -1,5 +1,7 @@
 # Phase 3 — Single-agent health companion
 
+> Current runtime: Gemini handles chat and structured extraction; a Node.js PDF.js/Tesseract service reads documents. See [current setup](../README.md#local-setup). The Gemini architecture and evaluation results below remain current.
+
 ## Audit and scope
 
 The existing React/Vite application, Hono Worker, Drizzle health schema, owner-scoped Phase 2 repositories and services, and Firebase Google authentication were retained. The installed versions are **AI SDK 5.0.301**, **Google provider 2.0.115** and the compatible **AI SDK React 2.x** package in the lockfile. Worker bundling uses the existing runtime; no new service or infrastructure was introduced.
@@ -20,6 +22,17 @@ The previous chat implementation streamed plain text, persisted only final prose
 10. A completed request is replayed from stored parts. An interrupted/failed request reuses the original request and measurement identities. A new user message receives a fresh identity and can legitimately record identical values.
 
 The **model chooses actions and writes prose**. The **AI SDK handles the bounded model/tool loop and stream protocol**. Our **tools enforce scope and input evidence**, the **services validate and calculate**, and the **repositories use Drizzle to access D1**.
+
+Fluid logging now starts with a separate structured interpretation of the latest
+message, without history or account identifiers. The server checks source indices,
+exact drink/quantity evidence, supported volume units and measurement time before
+exposing `logFluidIntake`. Natural shorthand does not require a command verb.
+Missing fields and ambiguous quantities or times produce targeted clarification;
+interpretation errors disable fluid writes for that turn. There is no wording-based
+fallback. This extra model request has a 20-second limit within the overall turn timeout.
+Fluid writes run before reads so a total cannot race a save. Batch budgets allow a
+step per eligible entry plus a total query and final prose (at most 34 steps and 40
+tool invocations); ordinary turns retain the five-step/twenty-call limits.
 
 ## Model and operational configuration
 

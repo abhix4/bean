@@ -8,6 +8,7 @@ import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport, validateUIMessages, type UIMessage } from 'ai';
 import {
   Plus,
+  ArrowLeft,
   ArrowUp,
   ArrowDown,
   MessageCircle,
@@ -63,7 +64,9 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
 export function AgentScreen({
   onRecordsChanged,
   timezone,
+  onExit,
 }: {
+  onExit: () => void;
   onRecordsChanged: () => void;
   timezone: string;
 }) {
@@ -105,6 +108,18 @@ export function AgentScreen({
     <div className="kidney-chat-screen">
       <header className="kidney-chat-heading">
         <button
+          className="kidney-chat-icon-button"
+          aria-label="Back to Home"
+          onClick={onExit}
+        >
+          <ArrowLeft size={21} />
+        </button>
+        <h1 className="bean-chat-brand">
+          <span>
+            Bean AI<small>Your health companion</small>
+          </span>
+        </h1>
+        <button
           ref={historyButton}
           className="kidney-chat-icon-button"
           aria-label="Conversation history"
@@ -114,10 +129,7 @@ export function AgentScreen({
         >
           <PanelLeft size={21} />
         </button>
-        <h1 className="bean-chat-brand">
-          <BeanMascot size={28} />
-          Bean
-        </h1>
+
         <button
           disabled={running || deleting}
           className="kidney-chat-icon-button"
@@ -127,6 +139,7 @@ export function AgentScreen({
         >
           <SquarePen size={21} />
         </button>
+        <BeanMascot size={28} />
       </header>
       {historyOpen && (
         <div className="kidney-chat-drawer-layer" onClick={closeHistory}>

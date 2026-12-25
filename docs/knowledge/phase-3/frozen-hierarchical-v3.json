@@ -1,0 +1,15 @@
+{
+  "selection": "provisional-development-default",
+  "recipe": {
+    "version": "experimental-v3",
+    "strategy": "hierarchical",
+    "childTokens": 480,
+    "parentTokens": 2000,
+    "overlapTokens": 70,
+    "normalization": "whitespace-v1",
+    "embeddingIdentity": "local:BAAI/bge-base-en-v1.5:a5beb1e3e68b9ab74eb54cfd186867f64f240e1a:cls:l2:v1",
+    "semanticThreshold": 0.65
+  },
+  "recipeId": "69543069205dad323694cad8322daa5d7feef6660eeaf53b08ba18624074209d",
+  "clinicalValidation": false
+}

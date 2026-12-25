@@ -1,0 +1,140 @@
+{
+  "sourceSha256": "fe591ab5678560f329df975228400e37590ad8f67f5354f678bc61f1f9208d0c",
+  "parser": "docling:2.159.1:ocr=True:batch=2:v1",
+  "physicalPages": 22,
+  "metrics": {
+    "elapsedSeconds": 34.09514729200009,
+    "peakRssKiB": 1743048,
+    "pages": 22,
+    "blocks": 223
+  },
+  "extractionArtifactSha256": "eda85c8467553db1d85f7db9b0fb6fdc262c65542c2b6f52d0dc0393a8535295",
+  "blocks": 223,
+  "kinds": {
+    "heading": 35,
+    "text": 141,
+    "table": 3,
+    "list": 44
+  },
+  "pagesWithContent": [
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22
+  ],
+  "invalidPageRanges": 0,
+  "headingMaxDepth": 1,
+  "blocksWithoutHeading": 77,
+  "crossPageBlocks": [
+    {
+      "id": "p1-2:8",
+      "start": 1,
+      "end": 2,
+      "tokens": 383
+    },
+    {
+      "id": "p3-4:11",
+      "start": 3,
+      "end": 4,
+      "tokens": 81
+    },
+    {
+      "id": "p5-6:9",
+      "start": 5,
+      "end": 6,
+      "tokens": 160
+    },
+    {
+      "id": "p9-10:5",
+      "start": 9,
+      "end": 10,
+      "tokens": 691
+    },
+    {
+      "id": "p11-12:7",
+      "start": 11,
+      "end": 12,
+      "tokens": 380
+    }
+  ],
+  "oversizedBlocks480": [
+    {
+      "id": "p9-10:5",
+      "index": 84,
+      "kind": "text",
+      "start": 9,
+      "end": 10,
+      "tokens": 691
+    }
+  ],
+  "controlCharacterBlocks": 23,
+  "referenceNumbers": [
+    9, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
+    36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56,
+    57, 58, 59, 60, 61, 62, 63, 64, 65, 66
+  ],
+  "duplicateReport": {
+    "exactGroups": [[21, 40, 79, 88, 102, 118, 139, 165, 193]],
+    "nearDuplicates": [],
+    "duplicateBlockPercent": 3.587443946188341,
+    "possiblePageFurniture": [[21, 40, 79, 88, 102, 118, 139, 165, 193]],
+    "nearComparisonTruncated": false
+  },
+  "warnings": ["PAGE_BATCH_BOUNDARIES_REQUIRE_HIERARCHY_REVIEW"],
+  "visualReview": {
+    "reviewer": "implementation agent; not independent human or clinician",
+    "pages": [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18],
+    "tables": [
+      {
+        "table": 1,
+        "page": 2,
+        "bodyRows": 6,
+        "columns": 3,
+        "observed": "Rows and thresholds present; GFR unit superscript flattened and severe decoded as deVere; caption separate; not certified medically correct."
+      },
+      {
+        "table": 2,
+        "page": 2,
+        "bodyRows": 3,
+        "columns": 4,
+        "observed": "Category, excretion-rate and ratio columns and units present; typography/dashes normalized by parser."
+      },
+      {
+        "table": 3,
+        "page": 7,
+        "bodyRows": 9,
+        "columns": 2,
+        "observed": "All nine system rows retained; heading/caption relationship still requires review."
+      }
+    ],
+    "limitations": [
+      "No cross-page table occurs in this source; reconstruction not evaluated",
+      "Figures are omitted as pictures; captions retained without explicit figure association",
+      "Headings mostly flat, with missed roman-number subheadings",
+      "Some running chapter/DOI headers remain as ordinary text",
+      "Cross-batch paragraph fragments are not reconstructed",
+      "Native text and Docling text differ in apostrophes, dashes, discretionary hyphens and some font encoding",
+      "Potential source-level clinical/typographic problems are retained, not corrected",
+      "Reference list labels 1\u20138 and 10\u201314 are stripped from list-item text on page 18, although content remains in left-column/right-column order. Retained-label detection must not be interpreted as missing reference content."
+    ],
+    "sourceClinicalReviewRequired": [
+      {
+        "page": 5,
+        "issue": "Source stage-2 percentage wording and GFR range need qualified review; no correction made."
+      },
+      {
+        "page": 6,
+        "issue": "Source stage-3 remaining-function percentage and listed GFR ranges need qualified review; no correction made."
+      },
+      {
+        "page": 7,
+        "issue": "Broad medication-avoidance wording requires qualified review; not treated as prescribing guidance."
+      },
+      {
+        "page": 8,
+        "issue": "Eplerenone is named under both steroidal and nonsteroidal categories in the source paragraph; no correction made."
+      },
+      {
+        "page": 14,
+        "issue": "Printed CCPD dwelling duration reads 12 to 5 hours; numerical ambiguity retained and excluded from candidate questions."
+      }
+    ]
+  }
+}

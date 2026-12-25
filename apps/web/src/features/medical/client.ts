@@ -8,9 +8,14 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...init?.headers,
     },
   });
-  const body = (await response.json()) as { error?: { message?: string } };
+  const body = (await response.json()) as {
+    error?: { message?: string; referenceId?: string };
+  };
   if (!response.ok)
-    throw new Error(body.error?.message ?? 'Unable to complete this request.');
+    throw new Error(
+      (body.error?.message ?? 'Unable to complete this request.') +
+        (body.error?.referenceId ? ` Reference: ${body.error.referenceId}.` : ''),
+    );
   return body as T;
 }
 export async function data<T>(path: string, init?: RequestInit): Promise<T> {

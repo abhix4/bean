@@ -19,6 +19,35 @@ export function effectiveMeasurement(
     ...JSON.parse(correctionsJson),
   });
 }
+export function sanitizeAdvisorySuggestions(
+  item: ExtractedMeasurement,
+): ExtractedMeasurement {
+  const suggestions = item.advisorySuggestions;
+  if (!suggestions) return item;
+  const marker = item.biomarker ? knownMarker(item.biomarker) : undefined;
+  if (!marker) return { ...item, advisorySuggestions: undefined };
+  const unit =
+    !item.originalUnit &&
+    suggestions.unit?.trim() &&
+    validLabUnit(marker, suggestions.unit)
+      ? suggestions.unit
+      : null;
+  const isUrineMarker = [
+    'Urine albumin',
+    'Urine albumin-to-creatinine ratio',
+  ].includes(marker);
+  const specimen =
+    !item.specimenType &&
+    suggestions.specimenType &&
+    (isUrineMarker
+      ? suggestions.specimenType === 'urine'
+      : suggestions.specimenType !== 'urine')
+      ? suggestions.specimenType
+      : null;
+  return unit || specimen
+    ? { ...item, advisorySuggestions: { unit, specimenType: specimen } }
+    : { ...item, advisorySuggestions: undefined };
+}
 export function validateExtraction(
   item: ExtractedMeasurement,
   original: ExtractedMeasurement,

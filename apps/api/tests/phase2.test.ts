@@ -18,6 +18,7 @@ const payloads = {
   urine: { measuredAt: instant },
   'blood-pressure': { systolic: 120, diastolic: 80, measuredAt: instant },
   labs: { marker: 'Creatinine', value: 1.2, unit: 'mg/dL', measuredAt: instant },
+  logs: { description: 'Headache', measuredAt: instant },
 };
 beforeAll(async () => {
   mf = new Miniflare(

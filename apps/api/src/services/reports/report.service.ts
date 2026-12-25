@@ -1,6 +1,13 @@
+import { hasModelCredentials } from '../../agent/provider';
 import { medicalRepository } from '../../repositories/medical.repository';
 import { applyTestContext } from './test-context';
-import { APICallError, NoObjectGeneratedError } from 'ai';
+import {
+  extractionFailure,
+  isRetryableExtractionFailure,
+  logExtractionFailure,
+  RetryableExtractionFailure,
+  type ExtractionStage,
+} from './extraction-failure';
 import { z } from 'zod';
 import {
   reportsRepository,
@@ -30,6 +37,7 @@ import {
   validateExtraction,
   effectiveMeasurement,
   metadataWarnings,
+  sanitizeAdvisorySuggestions,
 } from './validation.service';
 import {
   createReportExtractor,
@@ -157,6 +165,98 @@ export function reportService(
       );
     }
   }
+  async function executeExtraction(
+    id: string,
+    token: string,
+    signal?: AbortSignal,
+    password?: string,
+    queuedAttempts?: number,
+  ) {
+    const deadline = AbortSignal.timeout(config.timeoutMs);
+    const abort = AbortSignal.any([deadline, ...(signal ? [signal] : [])]);
+    let stage: ExtractionStage = 'read_file';
+    try {
+      if (!(await repo.renewExtractionLease(id, token, config.timeoutMs + 15000)))
+        throw new AppError(
+          409,
+          'EXTRACTION_STOPPED',
+          'This extraction attempt is no longer active.',
+        );
+      const report = await repo.get(id);
+      const object = await privateBucket(env).get(report.objectKey);
+      if (!object || object.size !== report.sizeBytes || object.size > config.maxBytes)
+        throw new AppError(
+          422,
+          'FILE_CHANGED',
+          'The stored report is missing or changed. Upload a fresh copy.',
+        );
+      const bytes = new Uint8Array(await object.arrayBuffer());
+      stage = 'validate_file';
+      const checked = await validateReportFile(bytes, report.mimeType, env, {
+        password,
+        prepareForExtraction: true,
+      });
+      if (checked.fileHash !== report.fileHash)
+        throw new AppError(
+          422,
+          'FILE_CHANGED',
+          'The stored report does not match its upload.',
+        );
+      stage = 'model';
+      const extraction = (override ?? createReportExtractor(env))({
+        bytes: checked.processingBytes ?? bytes,
+        mimeType: report.mimeType,
+        signal: abort,
+        pageCount: report.pageCount,
+        onStage: (value) => {
+          stage = value;
+        },
+      });
+      const interrupted = new Promise<never>((_, reject) => {
+        if (abort.aborted) reject(new Error('REPORT_ABORTED'));
+        else
+          abort.addEventListener('abort', () => reject(new Error('REPORT_ABORTED')), {
+            once: true,
+          });
+      });
+      const output = await Promise.race([extraction, interrupted]);
+      stage = 'validate_output';
+      const result = applyTestContext(reportExtractionSchema.parse(output));
+      result.items = result.items.map(sanitizeAdvisorySuggestions);
+      if (abort.aborted) throw new Error('REPORT_ABORTED');
+      const warnings = result.items.map((item) =>
+        validateExtraction(item, item, report.pageCount, result.items),
+      );
+      stage = 'save_draft';
+      return dto(
+        await repo.completeExtraction(
+          id,
+          token,
+          result,
+          warnings,
+          metadataWarnings(result),
+        ),
+      );
+    } catch (error) {
+      const failure = extractionFailure(
+        error,
+        abort.aborted,
+        stage,
+        deadline.aborted && abort.reason === deadline.reason ? 'timeout' : 'cancelled',
+      );
+      failure.referenceId = logExtractionFailure(error, failure, 'laboratory', stage);
+      if (
+        queuedAttempts !== undefined &&
+        isRetryableExtractionFailure(failure) &&
+        queuedAttempts < config.jobMaxAttempts
+      ) {
+        await repo.renewExtractionLease(id, token, config.timeoutMs + 15000);
+        throw new RetryableExtractionFailure(failure);
+      }
+      await repo.failExtraction(id, token, failure.code);
+      throw failure;
+    }
+  }
   return {
     config,
     async upload(file: File, dataClass: 'synthetic' | 'real', password?: string) {
@@ -236,11 +336,12 @@ export function reportService(
           maxBytes: config.maxBytes,
           maxPages: config.maxPages,
           realDataEnabled: config.realDataEnabled,
+          processingProvider: config.providerLabel,
         },
       };
     },
     async get(id: string) {
-      return dto(await repo.recover(id));
+      return { ...dto(await repo.recover(id)), processingProvider: config.providerLabel };
     },
     async file(id: string) {
       const report = await repo.get(id);
@@ -260,7 +361,7 @@ export function reportService(
         throw new AppError(
           400,
           'CONSENT_REQUIRED',
-          'Explicit consent is required before sending document contents to Gemini.',
+          'Explicit consent is required before sending document contents to the selected AI provider.',
         );
       await repo.activeAccount();
       const before = await repo.get(id);
@@ -273,11 +374,11 @@ export function reportService(
         );
       requireClass(before.dataClass);
       privateBucket(env);
-      if (!override && !env.GOOGLE_GENERATIVE_AI_API_KEY)
+      if (!override && !hasModelCredentials(env))
         throw new AppError(
           503,
           'MODEL_NOT_CONFIGURED',
-          'Configure the server-side Gemini key before extracting reports.',
+          'Add GOOGLE_GENERATIVE_AI_API_KEY to the server environment before extracting reports.',
         );
       const token = crypto.randomUUID(),
         report = await repo.claimExtraction(
@@ -288,86 +389,35 @@ export function reportService(
           EXTRACTION_VERSION,
           config.extractionsPerMinute,
         );
-      const abort = AbortSignal.any([
-        AbortSignal.timeout(config.timeoutMs),
-        ...(signal ? [signal] : []),
-      ]);
-      try {
-        const object = await privateBucket(env).get(report.objectKey);
-        if (!object || object.size !== report.sizeBytes || object.size > config.maxBytes)
-          throw new AppError(
-            422,
-            'FILE_CHANGED',
-            'The stored report is missing or changed. Upload a fresh copy.',
-          );
-        const bytes = new Uint8Array(await object.arrayBuffer());
-        const checked = await validateReportFile(bytes, report.mimeType, env, {
-          password,
-          prepareForExtraction: true,
-        });
-        if (checked.fileHash !== report.fileHash)
-          throw new AppError(
-            422,
-            'FILE_CHANGED',
-            'The stored report does not match its upload.',
-          );
-        const extraction = (override ?? createReportExtractor(env))({
-          bytes: checked.processingBytes ?? bytes,
-          mimeType: report.mimeType,
-          signal: abort,
-          pageCount: report.pageCount,
-        });
-        const interrupted = new Promise<never>((_, reject) => {
-          if (abort.aborted) reject(new Error('REPORT_ABORTED'));
-          else
-            abort.addEventListener('abort', () => reject(new Error('REPORT_ABORTED')), {
-              once: true,
-            });
-        });
-        const result = applyTestContext(
-          reportExtractionSchema.parse(await Promise.race([extraction, interrupted])),
-        );
-        if (abort.aborted) throw new Error('REPORT_ABORTED');
-        const warnings = result.items.map((item) =>
-          validateExtraction(item, item, report.pageCount, result.items),
-        );
-        return dto(
-          await repo.completeExtraction(
-            id,
+      if (env.DOCUMENT_JOBS && !password) {
+        try {
+          await env.DOCUMENT_JOBS.send({
+            kind: 'report_extraction',
+            userId,
+            reportId: id,
             token,
-            result,
-            warnings,
-            metadataWarnings(result),
-          ),
-        );
-      } catch (error) {
-        const code = abort.aborted
-          ? 'EXTRACTION_INTERRUPTED'
-          : APICallError.isInstance(error) && error.statusCode === 429
-            ? 'MODEL_RATE_LIMIT'
-            : error instanceof z.ZodError || NoObjectGeneratedError.isInstance(error)
-              ? 'INVALID_EXTRACTION'
-              : error instanceof AppError
-                ? error.code
-                : 'EXTRACTION_FAILED';
-        await repo.failExtraction(id, token, code);
-        if (error instanceof AppError) throw error;
-        throw new AppError(
-          abort.aborted
-            ? 504
-            : code === 'MODEL_RATE_LIMIT'
-              ? 429
-              : code === 'INVALID_EXTRACTION'
-                ? 422
-                : 503,
-          code,
-          code === 'MODEL_RATE_LIMIT'
-            ? 'Gemini is rate limited. Retry later.'
-            : abort.aborted
-              ? 'Extraction stopped or timed out. Retry to recover safely.'
-              : 'The document could not be extracted reliably. Try a clearer report or retry.',
-        );
+          });
+          return dto(report);
+        } catch (error) {
+          const failure = new AppError(
+            503,
+            'EXTRACTION_QUEUE_FAILED',
+            'The extraction could not be queued. Please retry extraction.',
+          );
+          failure.referenceId = logExtractionFailure(
+            error,
+            failure,
+            'laboratory',
+            'read_file',
+          );
+          await repo.failExtraction(id, token, failure.code);
+          throw failure;
+        }
       }
+      return executeExtraction(id, token, signal, password);
+    },
+    async runQueued(id: string, token: string, attempts: number) {
+      return executeExtraction(id, token, undefined, undefined, attempts);
     },
     async extractions(id: string, limit: number, page: number, history = false) {
       const report = await repo.recover(id),

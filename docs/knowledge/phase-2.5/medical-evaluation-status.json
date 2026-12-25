@@ -1,0 +1,28 @@
+{
+  "status": "first-authorized-medical-chapter-experiments-completed-with-candidate-judgments",
+  "clinicalValidation": false,
+  "humanJudgmentReview": "pending",
+  "source": "IntechOpen 1175051, 22 pages, DOI 10.5772/intechopen.1005083",
+  "license": "CC BY 3.0, notice on PDF physical page 17",
+  "sourceSha256": "fe591ab5678560f329df975228400e37590ad8f67f5354f678bc61f1f9208d0c",
+  "verifiedCandidatePassages": 22,
+  "questions": {
+    "development": 12,
+    "heldOut": 12
+  },
+  "reports": "intechopen-1175051/comparison.md",
+  "contextLimitations": "intechopen-1175051/context-audit.md",
+  "defaultRecommendation": "retain existing production default; baseline safely rejects oversized paragraph and experimental v3 is not promoted",
+  "niddkOriginalPdf": "still unavailable locally; unrelated NIDDK template not scored",
+  "incompleteCategories": [
+    "independent human/clinical judgment review",
+    "exhaustive relevant-passage annotation",
+    "multiple-document generalization",
+    "membranous nephropathy-specific passages",
+    "graded guideline recommendations",
+    "scanned medical documents",
+    "multicolumn medical body chapters",
+    "cross-page tables/footnotes",
+    "complete medical dependency validation"
+  ]
+}

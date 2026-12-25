@@ -7,11 +7,16 @@ const recordingTools = new Set([
   'logUrination',
   'logBloodPressure',
   'logLabResult',
+  'logHealthEvent',
   'prepareMedicationEntry',
   'logMedicationAdherence',
 ]);
 const directive =
   /^(?:please\s+)?(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?(?:log|record|add|save)\b/i;
+const healthLogDirective =
+  /^(?:please\s+)?(?:(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?(?:log|record|add|save)|i\s+(?:(?:would\s+like|want)\s+to)\s+(?:log|record|add|save))\b/i;
+const healthEventWords =
+  /\b(?:health event|symptom|pain|ache|headache|migraine|nausea|vomiting|fever|chills|fatigue|tiredness|dizziness|vertigo|weakness|swelling|rash|itching|cough|shortness of breath|breathlessness|cramp|spasm|numbness|tingling|burning|constipation|diarrhea|diarrhoea|soreness|stiffness|palpitations?|dehydrat(?:ion|ed)|blurred vision|side effects?)\b/i;
 const amountAndUnit = /\d+(?:\.\d+)?\s*(?:[a-zµμ%][a-zµμ\d%/.²-]*)/i;
 const biomarkerNames = [...markers, ...biomarkerSuggestions.map(({ name }) => name)];
 
@@ -22,6 +27,8 @@ export function activeToolsForTurn<T extends string>(names: T[], ctx: AgentConte
   const text = ctx.sources.join(' ');
   if (isConversationOnly(text)) return [];
   const allowed = new Set<string>();
+  if (ctx.fluidIntent?.status === 'ready' && ctx.fluidIntent.entries.length)
+    allowed.add('logFluidIntake');
   for (let index = 0; index < ctx.sources.length; index++) {
     let source: string;
     try {
@@ -31,6 +38,8 @@ export function activeToolsForTurn<T extends string>(names: T[], ctx: AgentConte
     }
     if (/^["'“‘`]/.test(source)) continue;
     const explicit = directive.test(source);
+    const healthEvent = healthEventWords.test(source);
+    if (healthLogDirective.test(source) && healthEvent) allowed.add('logHealthEvent');
     if (
       !explicit &&
       (!/^(?:i|my|drank|consumed|urinated|peed)\b/i.test(source) ||
@@ -44,18 +53,14 @@ export function activeToolsForTurn<T extends string>(names: T[], ctx: AgentConte
       );
     const bp = /\b(?:bp|blood pressure)\b/i.test(source);
     const fluid =
-      /\b(?:drank|consumed|had|fluid|water|drink|intake)\b/i.test(source) &&
-      (explicit || /\b(?:drank|consumed|had)\b/i.test(source));
+      ctx.fluidIntent?.entries.some((entry) => entry.sourceIndex === index) ||
+      ctx.fluidIntent?.clarifications.some((entry) => entry.sourceIndex === index) ||
+      (/\b(?:drank|consumed|had|fluid|water|drink|intake)\b/i.test(source) &&
+        (explicit || /\b(?:drank|consumed|had)\b/i.test(source)));
     const medication = /\b(?:medicine|medication|tablet|capsule|pill)\b/i.test(source);
     const adherence = /\b(?:took|taken|missed|skipped)\b/i.test(source);
     if (urine) allowed.add('logUrination'); // A volume is optional for an event.
     if (bp && /\d+\s*(?:\/|over)\s*\d+/.test(source)) allowed.add('logBloodPressure');
-    if (
-      fluid &&
-      !urine &&
-      /\d+(?:\.\d+)?\s*(?:ml|millilitres?|milliliters?|l|litres?|liters?)\b/i.test(source)
-    )
-      allowed.add('logFluidIntake');
     if (
       amountAndUnit.test(source) &&
       !fluid &&
@@ -63,9 +68,13 @@ export function activeToolsForTurn<T extends string>(names: T[], ctx: AgentConte
       !bp &&
       !medication &&
       !adherence &&
+      !healthEvent &&
       (biomarkerNames.some((name) => source.toLowerCase().includes(name.toLowerCase())) ||
         /\b(?:lab|test|result)\b/i.test(source) ||
-        explicit)
+        (explicit &&
+          !/\d+(?:\.\d+)?\s*(?:ml|millilitres?|milliliters?|l|litres?|liters?)\b/i.test(
+            source,
+          )))
     )
       allowed.add('logLabResult');
     if (explicit && medication) allowed.add('prepareMedicationEntry');

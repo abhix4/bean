@@ -1,5 +1,11 @@
-import { z } from 'zod';
-import { APICallError, NoObjectGeneratedError } from 'ai';
+import { hasModelCredentials } from '../../agent/provider';
+import {
+  extractionFailure,
+  isRetryableExtractionFailure,
+  logExtractionFailure,
+  RetryableExtractionFailure,
+  type ExtractionStage,
+} from '../reports/extraction-failure';
 import { medicalRepository, type SqlRow } from '../../repositories/medical.repository';
 import { reportsRepository } from '../../repositories/reports.repository';
 import { reportService } from '../reports/report.service';
@@ -52,7 +58,7 @@ export function documentService(
     storage = reportService(env, userId, override?.laboratory),
     config = reportConfig(env);
   const processor = override ?? createDocumentProcessor(env);
-  async function process(
+  async function startProcess(
     id: string,
     kind: 'classification' | 'prescription',
     consent: boolean,
@@ -63,7 +69,7 @@ export function documentService(
       throw new AppError(
         400,
         'CONSENT_REQUIRED',
-        'Consent is required before sending a medical document to Gemini.',
+        'Consent is required before sending a medical document to the selected AI provider.',
       );
     const doc = await repo.document(id),
       report = await reports.get(id);
@@ -74,11 +80,11 @@ export function documentService(
         'SYNTHETIC_ONLY',
         'This prototype accepts synthetic documents only.',
       );
-    if (!override && !env.GOOGLE_GENERATIVE_AI_API_KEY)
+    if (!override && !hasModelCredentials(env))
       throw new AppError(
         503,
         'MODEL_NOT_CONFIGURED',
-        'Configure the server-side model before extracting documents.',
+        'Add GOOGLE_GENERATIVE_AI_API_KEY to the server environment before extracting documents.',
       );
     if (
       kind === 'prescription' &&
@@ -114,13 +120,73 @@ export function documentService(
       config.extractionsPerMinute,
       kind,
     );
-    const abort = AbortSignal.any([
-      AbortSignal.timeout(config.timeoutMs),
-      ...(signal ? [signal] : []),
-    ]);
+    const previousReportStatus = report.status as
+      'uploaded' | 'failed' | 'review_required' | 'completed';
+    if (env.DOCUMENT_JOBS && !password) {
+      try {
+        await env.DOCUMENT_JOBS.send({
+          kind:
+            kind === 'classification'
+              ? 'document_classification'
+              : 'document_prescription',
+          userId,
+          documentId: id,
+          token,
+          previousReportStatus,
+        });
+        return {
+          document: await get(id),
+          extractionId: null,
+          prescriptionId: null,
+        };
+      } catch (error) {
+        const failure = new AppError(
+          503,
+          'EXTRACTION_QUEUE_FAILED',
+          'The extraction could not be queued. Please retry extraction.',
+        );
+        failure.referenceId = logExtractionFailure(error, failure, kind, 'read_file');
+        await reports.failExtraction(id, token, failure.code);
+        throw failure;
+      }
+    }
+    return executeProcess(
+      id,
+      kind,
+      token,
+      report,
+      password,
+      signal,
+      undefined,
+      previousReportStatus,
+    );
+  }
+  async function executeProcess(
+    id: string,
+    kind: 'classification' | 'prescription',
+    token: string,
+    previousReport: Awaited<ReturnType<typeof reports.get>> | undefined,
+    password?: string,
+    signal?: AbortSignal,
+    queuedAttempts?: number,
+    previousReportStatus?: string,
+  ) {
+    const version =
+      kind === 'classification' ? CLASSIFICATION_VERSION : PRESCRIPTION_VERSION;
+    const deadline = AbortSignal.timeout(config.timeoutMs);
+    const abort = AbortSignal.any([deadline, ...(signal ? [signal] : [])]);
+    let stage: ExtractionStage = 'read_file';
     try {
+      if (!(await reports.renewExtractionLease(id, token, config.timeoutMs + 15000)))
+        throw new AppError(
+          409,
+          'EXTRACTION_STOPPED',
+          'This extraction no longer owns its processing lease.',
+        );
+      const report = previousReport ?? (await reports.get(id));
       const { object } = await storage.file(id);
       const bytes = new Uint8Array(await object.arrayBuffer());
+      stage = 'validate_file';
       const checked = await validateReportFile(bytes, report.mimeType, env, {
         password,
         prepareForExtraction: true,
@@ -138,16 +204,21 @@ export function documentService(
         signal: abort,
       };
       const job = (async () => {
+        stage = 'inspect';
         const inspection = await processor.inspect(input);
+        stage = 'model';
+        const extracted =
+          kind === 'classification'
+            ? await processor.classify(input, inspection)
+            : await processor.prescription(input, inspection);
+        stage = 'validate_output';
         const result =
           kind === 'classification'
             ? validateClassification(
-                classificationSchema.parse(await processor.classify(input, inspection)),
+                classificationSchema.parse(extracted),
                 report.pageCount,
               )
-            : prescriptionExtractionSchema.parse(
-                await processor.prescription(input, inspection),
-              );
+            : prescriptionExtractionSchema.parse(extracted);
         return { inspection, result };
       })();
       let listener: (() => void) | undefined;
@@ -182,10 +253,10 @@ export function documentService(
             JSON.stringify({
               strategy: inspection.strategy,
               warnings: inspection.warnings,
-              pages: inspection.pages.map((p) => ({
-                page: p.page,
-                reliable: p.reliable,
-                textLength: p.text.length,
+              pages: inspection.pages.map((page) => ({
+                page: page.page,
+                reliable: page.reliable,
+                textLength: page.text.length,
               })),
             }),
             now,
@@ -246,8 +317,8 @@ export function documentService(
           `UPDATE medical_reports SET status=?,processing_token=NULL,lease_expires_at=NULL,error_code=NULL,updated_at=? WHERE id=? AND user_id=? AND processing_token=?`,
           [
             kind === 'classification'
-              ? ['completed', 'review_required'].includes(report.status)
-                ? report.status
+              ? ['completed', 'review_required'].includes(previousReportStatus ?? '')
+                ? previousReportStatus
                 : 'uploaded'
               : 'review_required',
             now,
@@ -257,6 +328,7 @@ export function documentService(
           ],
         ),
       );
+      stage = 'save_draft';
       const results = await env.DB.batch(statements);
       if (!results[0].meta.changes)
         throw new AppError(
@@ -270,28 +342,23 @@ export function documentService(
         prescriptionId: kind === 'prescription' ? extractionId : null,
       };
     } catch (error) {
-      const code = abort.aborted
-        ? 'EXTRACTION_INTERRUPTED'
-        : APICallError.isInstance(error) && error.statusCode === 429
-          ? 'MODEL_RATE_LIMIT'
-          : error instanceof z.ZodError || NoObjectGeneratedError.isInstance(error)
-            ? 'INVALID_EXTRACTION'
-            : error instanceof AppError
-              ? error.code
-              : 'EXTRACTION_FAILED';
-      await reports.failExtraction(id, token, code);
-      if (error instanceof AppError) throw error;
-      throw new AppError(
-        abort.aborted
-          ? 504
-          : code === 'MODEL_RATE_LIMIT'
-            ? 429
-            : code === 'INVALID_EXTRACTION'
-              ? 422
-              : 503,
-        code,
-        'The document could not be processed reliably. Retry or upload a clearer copy.',
+      const failure = extractionFailure(
+        error,
+        abort.aborted,
+        stage,
+        deadline.aborted && abort.reason === deadline.reason ? 'timeout' : 'cancelled',
       );
+      failure.referenceId = logExtractionFailure(error, failure, kind, stage);
+      if (
+        queuedAttempts !== undefined &&
+        isRetryableExtractionFailure(failure) &&
+        queuedAttempts < config.jobMaxAttempts
+      ) {
+        await reports.renewExtractionLease(id, token, config.timeoutMs + 15000);
+        throw new RetryableExtractionFailure(failure);
+      }
+      await reports.failExtraction(id, token, failure.code);
+      throw failure;
     }
   }
   async function get(id: string) {
@@ -301,7 +368,10 @@ export function documentService(
       'SELECT id FROM prescriptions WHERE document_id=? AND user_id=? ORDER BY created_at DESC LIMIT 1',
       [id, userId],
     );
-    return documentDto({ ...row, prescription_id: rx?.id ?? null });
+    return {
+      ...documentDto({ ...row, prescription_id: rx?.id ?? null }),
+      processingProvider: config.providerLabel,
+    };
   }
   return {
     async upload(
@@ -336,7 +406,25 @@ export function documentService(
       return documentDto(await repo.setType(id, type, revision));
     },
     classify: (id: string, consent: boolean, password?: string, signal?: AbortSignal) =>
-      process(id, 'classification', consent, password, signal),
+      startProcess(id, 'classification', consent, password, signal),
+    async runQueued(
+      id: string,
+      kind: 'classification' | 'prescription',
+      token: string,
+      attempts: number,
+      previousReportStatus?: string,
+    ) {
+      return executeProcess(
+        id,
+        kind,
+        token,
+        undefined,
+        undefined,
+        undefined,
+        attempts,
+        previousReportStatus,
+      );
+    },
     async extract(id: string, consent: boolean, password?: string, signal?: AbortSignal) {
       const doc = await get(id);
       if (doc.documentType === 'laboratory_report') {
@@ -349,7 +437,7 @@ export function documentService(
           'METADATA_ONLY',
           'This document type supports private storage and classification only.',
         );
-      return process(id, 'prescription', consent, password, signal);
+      return startProcess(id, 'prescription', consent, password, signal);
     },
     remove: storage.remove,
   };

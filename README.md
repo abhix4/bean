@@ -1,10 +1,10 @@
 # Bean · Kidney Health Agent
 
-A mobile-first kidney health tracking prototype. React, Vite, Tailwind, Lucide and Recharts on the frontend; one Hono Worker, D1, Drizzle, Zod and the Vercel AI SDK with Gemini on the backend.
+A mobile-first kidney health tracking prototype. React, Vite, Tailwind, Lucide and Recharts on the frontend; a Hono Worker with D1, Drizzle, Zod, private R2 storage, durable document jobs and the Vercel AI SDK with Gemini.
 
 ## Local setup
 
-Requires Node 22+ and pnpm 10+.
+Requires Node 22.13+ and pnpm 10+.
 
 ```bash
 pnpm install
@@ -35,9 +35,9 @@ Manual creates require an `Idempotency-Key`; a unique database index prevents du
 
 ## API
 
-`GET/PATCH/DELETE /api/profile`; `GET/POST /api/{fluids,urine,blood-pressure,labs}`; `PATCH/DELETE /api/{category}/:id`; `GET /api/summary/{daily,weekly}`; `POST /api/chat`; `GET /api/conversations`; `GET/DELETE /api/conversations/:id`.
+`GET/PATCH/DELETE /api/profile`; `GET/POST /api/{fluids,urine,blood-pressure,labs,logs}`; `PATCH/DELETE /api/{category}/:id`; `GET /api/summary/{daily,weekly}`; `POST /api/chat`; `GET /api/conversations`; `GET/DELETE /api/conversations/:id`.
 
-Creates and updates use `measuredAt` (ISO timestamp with offset). For fluids: `amountMl`, `fluidType`. Urine: nullable `volumeMl`, `notes`. Blood pressure: `systolic`, `diastolic`. Labs: `marker`, `value`, `unit`, `notes`. The shared schemas are the canonical payload definitions. History endpoints return paginated owned records with server-side timestamp filters; the prototype UI loads pages and filters dates and periods locally. Charts never combine different lab units.
+Creates and updates use `measuredAt` (ISO timestamp with offset). For fluids: `amountMl`, `fluidType`. Urine: nullable `volumeMl`, `notes`. Blood pressure: `systolic`, `diastolic`. Labs: `marker`, `value`, `unit`, `notes`. Health logs use `description`, optional `intensity` (1–10), `location`, `duration`, and `notes`. These are self-reported notes, not diagnoses; chat saves them only after an explicit logging request. The shared schemas are the canonical payload definitions. History endpoints return paginated owned records with server-side timestamp filters; the prototype UI loads pages and filters dates and periods locally. Charts never combine different lab units.
 
 Chat payload: `{ text, conversationId, requestId, consent: true }`. Response: AI SDK 5 UI message SSE, including structured tool results. Persisted history is retrieved by conversation ID.
 
@@ -53,7 +53,7 @@ node tests/smoke.mjs
 CHROME_PATH=/usr/bin/google-chrome node tests/browser.mjs
 ```
 
-The unit suite checks validation, ownership-field rejection, time-zone boundaries, unknown volumes and service/tool wiring. API smoke checks exercise actual local D1 CRUD and retry deduplication. Browser checks verify four-screen navigation, logging dialog, 320px overflow and the 430px desktop width. Set `CHROME_PATH` to an installed Chrome-compatible executable. The browser test writes its screenshot to `/tmp/bean-home.png`.
+The unit suite checks validation, ownership-field rejection, time-zone boundaries, unknown volumes and service/tool wiring. API smoke checks exercise actual local D1 CRUD and retry deduplication. Browser checks verify screen navigation, logging dialog, 320px overflow and the 430px desktop width. Set `CHROME_PATH` to an installed Chrome-compatible executable. The browser test writes its screenshot to `/tmp/bean-home.png`.
 
 ## Deployment and remaining production work
 
@@ -65,7 +65,7 @@ The unit suite checks validation, ownership-field rejection, time-zone boundarie
 
 Known prototype limits: rate limiting is per Worker isolate and must be replaced with a platform-level rule before public use. Record APIs support bounded pagination and server-side date-range filtering. Chat streams structured tool results into native health cards and charts. There is no dedicated ambiguous-write approval protocol beyond conversational clarification. Conversation history can be selected in the companion and survives refresh. Model history stores SDK UI message parts with intermediate tool inputs/results and explicit completion status. Phase 3 includes both deterministic mock-model tests and a separately executed live Gemini evaluation using synthetic data. End-to-end multi-user OIDC testing and independent privacy/security review remain necessary before handling real health information.
 
-No medical or regulatory compliance is claimed. This prototype tracks records; it does not diagnose disease or replace clinical care. No RAG, separate OCR service, background jobs, medical literature citations or medication advice is included. V1.1 adds private R2 document storage.
+No medical or regulatory compliance is claimed. This prototype tracks records; it does not diagnose disease or replace clinical care. No RAG, medical literature citations or medication advice is included. V1.1 adds private R2 document storage, and document extraction runs through durable Cloudflare Queue jobs.
 
 Implementation references: [Hono D1/Drizzle guide](https://hono.dev/examples/drizzle), [AI SDK tool calling](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling). The lockfile pins the installed compatible AI SDK 5 / Google provider 2 APIs; newer major versions may change stream and tool interfaces.
 
@@ -143,6 +143,45 @@ never your existing health records. It waits between model cases to respect prov
 quotas; `BEAN_LIVE_EVAL_DELAY_MS` controls pacing. API credentials stay server-side.
 Health tracking continues to work without Gemini.
 
+Document processing sends the original PDF or image from private R2 directly to the
+configured multimodal Gemini model. The model receives the file and capabilities for
+tables, layout, images and handwriting, while the server validates every response with
+strict schemas and preserves review-before-import controls. OCR text is not the primary
+input path. `apps/ocr` remains an optional local PDF/image inspection utility but is not
+called by the API document pipeline.
+For missing laboratory units or specimens, the model may provide separate, optional
+review suggestions. They are not treated as report facts; only the user's explicit
+correction can apply one, and supported-unit/specimen checks still run before import.
+
+Add `GOOGLE_GENERATIVE_AI_API_KEY` to `apps/api/.dev.vars`. `GEMINI_MODEL` and
+`GEMINI_REPORT_MODEL` default to `gemini-3.5-flash-lite` hosted by Google. For
+production, set `AI_GATEWAY_URL` to the Cloudflare AI Gateway Google AI Studio base URL
+and optionally set `AI_GATEWAY_TOKEN` as a Worker secret; requests then use the
+`cf-aig-authorization` header. Never expose provider keys to the browser.
+
+When the `DOCUMENT_JOBS` Queue binding is configured (the checked-in `wrangler.jsonc`
+does this), extraction and classification return `202` with a durable processing state.
+The producer enqueues only the owner/document identifiers and a fencing token, never
+document bytes, passwords or model output. The queue consumer runs the same
+token-fenced storage, model, validation and save path as local synchronous mode, renews
+leases, retries transient model failures with backoff, and leaves the document failed on
+exhausted attempts. Encrypted PDFs with a supplied password stay synchronous so the
+password is never queued. A dead-letter queue (`bean-document-jobs-dlq`) is configured
+for undeliverable jobs. For local development without a queue binding, extraction stays
+synchronous and tests remain deterministic.
+
+Fluid chat logging uses a separate structured interpretation of the latest message,
+so natural phrasing such as `water 250ml` or `put down half a litre of water` needs
+no command verb. The server checks the original drink and volume evidence, converts
+mL/litres, resolves time, and permits only those validated entries to be saved.
+Missing quantities, unknown glass sizes and ambiguous times need clarification.
+Questions, plans and other people's intake are excluded. Interpretation failures
+disable fluid writes for that turn; they never fall back to guessed measurements.
+This adds one bounded model request per non-social turn using the configured provider
+and the existing overall timeout. Saves precede total queries and retain stable
+request/source identifiers for duplicate protection. These changes apply to fluids;
+the existing rules for other measurements and medication review remain in place.
+
 Styling uses Tailwind utilities in the React components. `apps/web/src/style.css` contains only the Tailwind import; custom CSS rules and imperative textarea height styling have been removed. Browser test selectors use data attributes.
 
 ## V1.1 medical reports
@@ -158,3 +197,17 @@ PDFs that permit extraction can now be imported with empty-password or supplied-
 Biomarkers are now dynamic: type custom names and original units in manual entry or report review. The nine common biomarkers remain suggestions with existing unit checks. [Dynamic biomarker behavior and validation](docs/dynamic-biomarkers.md).
 
 Report extraction now inherits explicitly printed test/panel specimens and collection dates. Results without printed units can be confirmed without adding a unit. [Test-context and no-unit behavior](docs/report-test-context.md).
+
+See [Medical knowledge engine — Phase 1](docs/knowledge/README.md) for isolated knowledge ingestion, local Docling/BGE setup, Cloudflare provisioning instructions and verification limits.
+
+[Phase 2: local-first knowledge ingestion, offline search and optional free-tier sync](docs/knowledge/phase-2-local.md). Start with `pnpm knowledge:ingest --help`; no cloud account is needed for local ingestion.
+
+## Phase 2.5 chunking experiments
+
+The local experiment CLI now runs Docling extraction, pinned offline BGE embeddings, source-span judgment mapping, retrieval scoring and a PDF/chunk inspector. The production chunker remains unchanged. See the [Phase 2.5 audit, commands, measured software results and medical-corpus requirements](docs/knowledge/phase-2.5/README.md). An exploratory comparison on the user-supplied 22-page CC BY 3.0 chapter is documented with candidate judgments and manual-review requirements. Neither these results nor the software fixture results establish clinical accuracy.
+
+[Reduced Phase 4: internal Knowledge Studio](docs/knowledge/phase-4.md) provides
+private document metadata, lifecycle, audit, inspection and retrieval at /knowledge.
+Local ingestion and evaluation retain their existing CLI handoffs. The runner,
+advanced evaluation UI, overlap visualization and interactive budgets are deferred;
+the original full Phase 4 scope is not complete.

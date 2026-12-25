@@ -1,3 +1,4 @@
+import { MedicineAnalytics } from './MedicineAnalytics';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
@@ -8,7 +9,10 @@ import {
   CalendarDays,
   Clock,
   ExternalLink,
+  X,
 } from 'lucide-react';
+import { DocumentPreview } from '../review/DocumentPreview';
+import { ReviewProgress } from '../review/ReviewProgress';
 import { authHeaders } from '../../auth/firebase';
 import {
   documentTypes,
@@ -174,7 +178,11 @@ export function MedicalSection({
   view,
   onOpenLabs,
   onChanged,
+  onAskBean,
+  timezone,
 }: {
+  timezone: string;
+  onAskBean: () => void;
   view: MedicalView;
   onOpenLabs: (id: string) => void;
   onChanged: () => void;
@@ -193,7 +201,7 @@ export function MedicalSection({
       ) : view === 'prescriptions' ? (
         <Prescriptions onOpen={setPrescriptionId} />
       ) : view === 'medications' ? (
-        <Medications onChanged={onChanged} />
+        <Medications onChanged={onChanged} onAskBean={onAskBean} timezone={timezone} />
       ) : view === 'care' ? (
         <Care />
       ) : (
@@ -236,30 +244,17 @@ function Original({ documentId }: { documentId: string }) {
         }
       >
         <ExternalLink size={15} />
-        {url ? 'Close original' : 'View original document'}
+        View original document
       </button>
       {action.feedback}
       {url && (
-        <div className="bean-medical-preview">
-          {mime === 'application/pdf' ? (
-            <>
-              <iframe
-                title="Original medical document"
-                src={url + '#view=FitH'}
-                sandbox="allow-same-origin"
-              />
-              <p>
-                PDF preview depends on your browser. Download the original if it cannot be
-                displayed.
-              </p>
-            </>
-          ) : (
-            <img src={url} alt="Original medical document" />
-          )}
-          <a href={url} download={filename}>
-            Download original
-          </a>
-        </div>
+        <DocumentPreview
+          url={url}
+          mime={mime}
+          filename={filename}
+          title="Original medical document"
+          onClose={() => setUrl('')}
+        />
       )}
     </div>
   );
@@ -272,7 +267,9 @@ function Documents({
   onOpenLabs: (id: string) => void;
 }) {
   const [page, setPage] = useState(1),
-    [selected, setSelected] = useState<string | null>(null);
+    [selected, setSelected] = useState<string | null>(null),
+    [search, setSearch] = useState(''),
+    [filter, setFilter] = useState('all');
   const list = useLoad<List<MedicalDocument> & { config: { realDataEnabled: boolean } }>(
       'documents?limit=20&page=' + page,
     ),
@@ -300,8 +297,18 @@ function Documents({
           <FileText size={20} />
         </span>
         <div>
-          <h2>My documents</h2>
-          <p>Reports and prescriptions, together.</p>
+          <h2>Documents</h2>
+          <p>Your reports, prescriptions &amp; notes.</p>
+        </div>
+      </div>
+      <div className="exact-upload-intro">
+        <FileText size={24} />
+        <div>
+          <h3>Upload lab report or prescription</h3>
+          <p>
+            PDF or photo (JPG, PNG). Extracted items stay as drafts until you approve
+            them.
+          </p>
         </div>
       </div>
       <details className="bean-document-upload">
@@ -377,7 +384,8 @@ function Documents({
                 />
               </label>
               <p>
-                Used only to open an authorized document; never saved or sent to Gemini.
+                Used only to open an authorized document; never saved or sent to the AI
+                provider.
               </p>
             </details>
           </details>
@@ -404,31 +412,80 @@ function Documents({
           {action.feedback}
         </form>
       </details>
+      <div className="exact-files-heading">
+        <span>Uploaded files</span>
+        <span>
+          {list.result?.data.length ?? 0} files
+          {list.result?.meta.hasMore ? ' on this page' : ''}
+        </span>
+      </div>
+      <label className="stitch-document-search">
+        Search documents
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search by filename"
+        />
+      </label>
+      <div className="stitch-filter-pills" role="group" aria-label="Document filters">
+        {[
+          ['all', 'All'],
+          ['laboratory_report', 'Lab reports'],
+          ['prescription', 'Prescriptions'],
+        ].map(([value, label]) => (
+          <button
+            key={value}
+            aria-pressed={filter === value}
+            onClick={() => setFilter(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <Loading state={list} />
+      {!list.loading &&
+        !!list.result?.data.length &&
+        !list.result.data.some(
+          (doc) =>
+            doc.originalFilename.toLowerCase().includes(search.toLowerCase()) &&
+            (filter === 'all' || doc.documentType === filter),
+        ) && <Empty>No documents match this filter on this page.</Empty>}
       {!list.loading && !list.error && !list.result?.data.length && (
-        <Empty>Add a report or prescription to get started.</Empty>
+        <Empty>
+          No medical documents yet. Upload a prescription or note to get started.
+        </Empty>
       )}
-      {list.result?.data.map((doc) => (
-        <button
-          className="bean-medical-list-card"
-          key={doc.id}
-          onClick={() => setSelected(doc.id)}
-        >
-          <FileText size={19} />
-          <span>
-            <strong>{doc.originalFilename}</strong>
-            <small>
-              {documentLabel(doc.documentType)}
-              {!doc.typeConfirmed && doc.documentType !== 'unknown' ? ' · Suggested' : ''}
-              <br />
-              {doc.createdAt.slice(0, 10)}
-              {doc.prescriptionId
-                ? ' · ' + (doc.reportStatus === 'completed' ? 'Saved' : 'Ready to review')
-                : ''}
-            </small>
-          </span>
-        </button>
-      ))}
+      {list.result?.data
+        .filter(
+          (doc) =>
+            doc.originalFilename.toLowerCase().includes(search.toLowerCase()) &&
+            (filter === 'all' || doc.documentType === filter),
+        )
+        .map((doc) => (
+          <button
+            className="bean-medical-list-card"
+            key={doc.id}
+            onClick={() => setSelected(doc.id)}
+          >
+            <FileText size={19} />
+            <span>
+              <strong>{doc.originalFilename}</strong>
+              <small>
+                {documentLabel(doc.documentType)}
+                {!doc.typeConfirmed && doc.documentType !== 'unknown'
+                  ? ' · Suggested'
+                  : ''}
+                <br />
+                {doc.createdAt.slice(0, 10)}
+                {doc.prescriptionId
+                  ? ' · ' +
+                    (doc.reportStatus === 'completed' ? 'Saved' : 'Ready to review')
+                  : ''}
+              </small>
+            </span>
+          </button>
+        ))}
       {list.result && (
         <Pages page={page} setPage={setPage} hasMore={list.result.meta.hasMore} />
       )}
@@ -456,6 +513,18 @@ function DocumentDetail({
     !!doc?.classification &&
     !doc.typeConfirmed &&
     (doc.documentType === 'unknown' || doc.classification.requiresClarification);
+  const pollingIntervalMs = 3000;
+  const maxPollingAttempts = 600;
+  const waitForDocument = async (
+    finished: (value: MedicalDocument) => boolean,
+  ): Promise<MedicalDocument> => {
+    for (let attempt = 0; attempt < maxPollingAttempts; attempt++) {
+      const current = await data<MedicalDocument>('documents/' + id);
+      if (finished(current)) return current;
+      await new Promise((resolve) => setTimeout(resolve, pollingIntervalMs));
+    }
+    throw new Error('Reading is still running. Refresh the document to check progress.');
+  };
   const read = async () => {
     if (!doc) return;
     try {
@@ -467,17 +536,38 @@ function DocumentDetail({
           post(input),
         );
         current = classified.document;
+        if (current.reportStatus === 'processing')
+          current = await waitForDocument((value) => value.reportStatus !== 'processing');
+        if (current.reportStatus === 'failed')
+          throw new Error('The document could not be identified. Please retry.');
         if (current.classification?.requiresClarification && !current.typeConfirmed)
           return;
       }
       if (current.documentType === 'prescription') {
-        const result = await data<{ prescriptionId: string }>(
+        const result = await data<{
+          document: MedicalDocument;
+          prescriptionId: string | null;
+        }>('documents/' + id + '/extract', post(input));
+        let finished = result.document;
+        if (!result.prescriptionId)
+          finished = await waitForDocument(
+            (value) => !!value.prescriptionId || value.reportStatus !== 'processing',
+          );
+        if (!finished.prescriptionId)
+          throw new Error('The prescription could not be read. Please retry.');
+        onPrescription(finished.prescriptionId);
+      } else if (current.documentType === 'laboratory_report') {
+        const result = await data<{ document: MedicalDocument }>(
           'documents/' + id + '/extract',
           post(input),
         );
-        onPrescription(result.prescriptionId);
-      } else if (current.documentType === 'laboratory_report') {
-        await data('documents/' + id + '/extract', post(input));
+        let finished = result.document;
+        if (finished.reportStatus === 'processing')
+          finished = await waitForDocument(
+            (value) => value.reportStatus !== 'processing',
+          );
+        if (finished.reportStatus === 'failed')
+          throw new Error('The laboratory report could not be read. Please retry.');
         onOpenLabs(id);
       }
     } finally {
@@ -564,7 +654,8 @@ function DocumentDetail({
                     checked={consent}
                     onChange={(e) => setConsent(e.target.checked)}
                   />
-                  Allow Gemini to read this document.
+                  Allow {doc.processingProvider || 'the selected AI provider'} to read
+                  this document.
                 </label>
                 <button
                   className="bean-medical-primary"
@@ -848,6 +939,167 @@ function ScheduleTimes({ value = [] }: { value?: string[] }) {
     </div>
   );
 }
+function BottomSheet({
+  title,
+  subtitle,
+  onClose,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  onClose: () => void;
+  children: (requestClose: () => void) => ReactNode;
+}) {
+  const [closing, setClosing] = useState(false),
+    closingRef = useRef(false),
+    timer = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    },
+    [],
+  );
+  const requestClose = () => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    timer.current = window.setTimeout(onClose, reduced ? 0 : 240);
+  };
+  return (
+    <div
+      className={`kidney-log-overlay fixed [inset:0] left-[50%] [transform:translateX(-50%)] w-[min(430px,_100%)] bg-[#263d3055] backdrop-blur-[3px] z-[50] flex items-end ${closing ? 'is-closing' : ''}`}
+      onClick={requestClose}
+    >
+      <section
+        className="exact-log-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="w-[35px] h-[4px] bg-[#d7ddce] rounded-[3px] [margin:auto]" />
+        <div
+          data-ui="section-heading"
+          className="flex items-center justify-between [margin:26px_0_14px] gap-[10px] [&_h2]:!m-0"
+        >
+          <h2>{title}</h2>
+          <button
+            type="button"
+            onClick={requestClose}
+            aria-label="Close"
+            className="grid h-[34px] w-[34px] place-items-center rounded-full !bg-[#f5f5f5] !text-[#626262] !p-0"
+          >
+            <X size={20} />
+          </button>
+        </div>
+        <p className="text-[#9aa38f] text-[length:var(--type-label)]">{subtitle}</p>
+        {children(requestClose)}
+      </section>
+    </div>
+  );
+}
+function MedicineSheet({
+  record,
+  blank,
+  onClose,
+  onSaved,
+}: {
+  record?: MedicalRecord | null;
+  blank: MedicationFields;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    key = useRef(crypto.randomUUID());
+  return (
+    <BottomSheet
+      title={record ? 'Edit medicine' : 'Add a medicine'}
+      subtitle={
+        record
+          ? 'Update the recorded details for this medicine.'
+          : 'Enter the details from your prescription.'
+      }
+      onClose={onClose}
+    >
+      {(requestClose) => (
+        <form
+          onChange={() => {
+            if (!record) key.current = crypto.randomUUID();
+          }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            setBusy(true);
+            setError('');
+            void (async () => {
+              try {
+                if (record) {
+                  await data('medications/' + record.id, {
+                    ...patch({
+                      revision: record.revision,
+                      medication: readMedication(
+                        f,
+                        medicationFieldsSchema.parse(
+                          Object.fromEntries(
+                            [...medicationKeys, 'sourcePage', 'sourceExcerpt'].map(
+                              (key) => [key, record.data[key] ?? null],
+                            ),
+                          ),
+                        ),
+                      ),
+                      reason: 'Medication details edited',
+                      confirm: true,
+                    }),
+                  });
+                } else {
+                  await data('medications', {
+                    ...post({
+                      ...readMedication(f, blank),
+                      status: f.get('recordStatus'),
+                    }),
+                    headers: { 'Idempotency-Key': key.current },
+                  });
+                }
+                onSaved();
+                requestClose();
+              } catch (e) {
+                setError((e as Error).message);
+              } finally {
+                setBusy(false);
+              }
+            })();
+          }}
+        >
+          <fieldset disabled={busy}>
+            <MedicationFieldsForm
+              value={record ? (record.data as MedicationFields) : blank}
+            />
+            {!record && (
+              <label>
+                Record status
+                <select name="recordStatus" aria-label="Record status">
+                  <option value="active">Active</option>
+                  <option value="ended">Ended</option>
+                  <option value="discontinued">Explicitly discontinued</option>
+                </select>
+              </label>
+            )}
+            {error && (
+              <p role="alert" className="bean-medical-error">
+                {error}
+              </p>
+            )}
+            <button className="bean-medical-primary" type="submit">
+              {busy ? 'Saving…' : record ? 'Save changes' : 'Add medication'}
+            </button>
+          </fieldset>
+        </form>
+      )}
+    </BottomSheet>
+  );
+}
 function MedicationFieldsForm({ value }: { value: MedicationFields }) {
   const field = (key: keyof MedicationFields) => (
     <label key={key}>
@@ -932,6 +1184,8 @@ function PrescriptionReview({
       onChanged();
     });
   const [tests, setTests] = useState<number[]>([]),
+    [editing, setEditing] = useState<string[]>([]),
+    [reviewFilter, setReviewFilter] = useState<'all' | 'pending' | 'approved'>('all'),
     [followUp, setFollowUp] = useState(false),
     [ack, setAck] = useState(false);
   const reviewKey = rx
@@ -943,7 +1197,10 @@ function PrescriptionReview({
     : '';
   useEffect(() => setAck(false), [reviewKey]);
   return (
-    <>
+    <section
+      className="stitch-review-sheet stitch-prescription-sheet"
+      aria-label="Prescription review"
+    >
       <button className="bean-medical-back" onClick={back}>
         <ArrowLeft size={15} />
         Back to records
@@ -951,7 +1208,12 @@ function PrescriptionReview({
       <Loading state={load} />
       {rx && (
         <>
-          <h2>Check your prescription</h2>
+          <div className="stitch-review-heading">
+            <h2>Review prescription</h2>
+            <span className="stitch-draft-badge">
+              {rx.state === 'confirmed' ? 'Saved' : 'Draft'}
+            </span>
+          </div>
           <p>
             {rx.metadata.prescriptionDate ?? 'Undated'} ·{' '}
             {rx.metadata.doctorName ?? 'Doctor not recorded'}
@@ -959,6 +1221,12 @@ function PrescriptionReview({
           <p className="bean-review-intro">
             Check each medicine against the original. Nothing is added until you confirm.
           </p>
+          <ReviewProgress
+            total={rx.items.length}
+            reviewed={rx.items.filter((item) => item.reviewStatus !== 'pending').length}
+            approved={rx.items.filter((item) => item.reviewStatus === 'accepted').length}
+            saved={rx.state === 'confirmed'}
+          />
           {rx.documentId ? (
             <Original documentId={rx.documentId} />
           ) : (
@@ -1050,20 +1318,65 @@ function PrescriptionReview({
               records.
             </p>
           )}
-          {rx.items.map((item) => (
-            <div
-              key={item.id}
-              className="bean-medical-card"
-              data-testid="prescription-item"
-            >
-              <MedicationReview
-                key={item.id + ':' + item.revision}
-                rx={rx}
-                item={item}
-                onSaved={load.reload}
-              />
-            </div>
-          ))}
+          <div className="bean-review-filters" aria-label="Filter medicines">
+            {(['all', 'pending', 'approved'] as const).map((value) => (
+              <button
+                key={value}
+                aria-pressed={reviewFilter === value}
+                disabled={action.busy || editing.length > 0}
+                onClick={() => setReviewFilter(value)}
+              >
+                {value === 'all'
+                  ? 'All medicines'
+                  : value === 'pending'
+                    ? 'Needs review'
+                    : 'Approved'}
+                <span>
+                  {
+                    rx.items.filter(
+                      (item) =>
+                        value === 'all' ||
+                        (value === 'pending'
+                          ? item.reviewStatus === 'pending'
+                          : item.reviewStatus === 'accepted'),
+                    ).length
+                  }
+                </span>
+              </button>
+            ))}
+          </div>
+          {rx.items
+            .filter(
+              (item) =>
+                reviewFilter === 'all' ||
+                (reviewFilter === 'pending'
+                  ? item.reviewStatus === 'pending'
+                  : item.reviewStatus === 'accepted'),
+            )
+            .map((item) => (
+              <div
+                key={item.id}
+                className="bean-medical-card bean-review-item"
+                data-review-state={item.confirmed ? 'saved' : item.reviewStatus}
+                data-testid="prescription-item"
+              >
+                <MedicationReview
+                  key={item.id + ':' + item.revision}
+                  rx={rx}
+                  item={item}
+                  onEditing={() => {
+                    setEditing((old) =>
+                      old.includes(item.id) ? old : [...old, item.id],
+                    );
+                    setAck(false);
+                  }}
+                  onSaved={() => {
+                    setEditing((old) => old.filter((key) => key !== item.id));
+                    load.reload();
+                  }}
+                />
+              </div>
+            ))}
           {(!!rx.original.investigations.length || !!rx.metadata.followUpDate) && (
             <details className="bean-medical-card bean-review-extras">
               <summary>Tests & follow-up</summary>
@@ -1083,13 +1396,14 @@ function PrescriptionReview({
                             ? !!rx.confirmation?.investigationIndexes.includes(index)
                             : tests.includes(index)
                         }
-                        onChange={(e) =>
+                        onChange={(e) => {
                           setTests((current) =>
                             e.target.checked
                               ? [...current, index]
                               : current.filter((v) => v !== index),
-                          )
-                        }
+                          );
+                          setAck(false);
+                        }}
                       />
                       {test.originalTestName}
                     </label>
@@ -1125,7 +1439,23 @@ function PrescriptionReview({
             </details>
           )}
           {rx.state === 'draft' ? (
-            <div className="bean-medical-card">
+            <div className="bean-review-save" id="document-review-save">
+              <div className="bean-review-save-heading">
+                <strong>
+                  {rx.items.filter((item) => item.reviewStatus === 'accepted').length}{' '}
+                  {rx.items.filter((item) => item.reviewStatus === 'accepted').length ===
+                  1
+                    ? 'medicine'
+                    : 'medicines'}{' '}
+                  ready to save
+                </strong>
+                <span>
+                  {tests.length} tests{followUp ? ' · 1 follow-up' : ''} selected
+                </span>
+              </div>
+              {!!editing.length && (
+                <p role="status">Save your edits before continuing.</p>
+              )}
               <label className="bean-medical-check">
                 <input
                   type="checkbox"
@@ -1136,12 +1466,21 @@ function PrescriptionReview({
                 records.
               </label>
               <p>
-                Only medicines marked “Looks right” and the tests you selected will be
-                added. This records your review, not a clinical verification.
+                Only approved medicines and the tests you selected will be added. This
+                records your review, not a clinical verification.
               </p>
               <button
                 className="bean-medical-primary"
-                disabled={action.busy || !ack || rx.original.unreadable || !rx.documentId}
+                disabled={
+                  action.busy ||
+                  editing.length > 0 ||
+                  !ack ||
+                  rx.original.unreadable ||
+                  !rx.documentId ||
+                  (!rx.items.some((item) => item.reviewStatus === 'accepted') &&
+                    !tests.length &&
+                    !followUp)
+                }
                 onClick={() =>
                   void action.run(async () => {
                     await data(
@@ -1172,20 +1511,27 @@ function PrescriptionReview({
           {action.feedback}
         </>
       )}
-    </>
+    </section>
   );
 }
 function MedicationReview({
   rx,
   item,
   onSaved,
+  onEditing,
 }: {
   rx: PrescriptionDetail;
   item: PrescriptionItem;
   onSaved: () => void;
+  onEditing: () => void;
 }) {
   const action = useAction(onSaved),
-    [schedule, setSchedule] = useState(!!item.schedule);
+    [schedule, setSchedule] = useState(!!item.schedule),
+    [dirty, setDirty] = useState(false);
+  const review: typeof action.run = (fn, message) => {
+    onEditing();
+    return action.run(fn, message);
+  };
   const complex = !!(
     item.original.taperingInstructions || item.original.asNeededInstructions
   );
@@ -1203,6 +1549,22 @@ function MedicationReview({
                 ? 'Left out'
                 : 'Check this medicine'}
       </span>
+      <div className="bean-review-dose">
+        <strong>
+          {[item.effective.strength, item.effective.strengthUnit]
+            .filter(Boolean)
+            .join(' ') || 'Strength not stated'}
+        </strong>
+        <span>
+          {[
+            item.effective.dosageAmount,
+            item.effective.dosageUnit,
+            item.effective.frequency,
+          ]
+            .filter(Boolean)
+            .join(' · ') || 'Dose details need checking'}
+        </span>
+      </div>
       <p>{item.effective.originalInstructions ?? 'Instructions not recorded.'}</p>
       {item.warnings
         .filter((w) => w.blocking)
@@ -1227,15 +1589,19 @@ function MedicationReview({
             <p key={w.code}>{w.message}</p>
           ))}
       </details>
-      <details>
+      <details className="bean-review-edit">
         <summary>Edit details</summary>
         <form
+          onChange={() => {
+            setDirty(true);
+            onEditing();
+          }}
           onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget),
               decision = (e.nativeEvent as SubmitEvent)
                 .submitter as HTMLButtonElement | null;
-            void action.run(async () => {
+            void review(async () => {
               const fields = readMedication(f, item.effective);
               await data(
                 'prescriptions/' + rx.id + '/items/' + item.id,
@@ -1312,9 +1678,15 @@ function MedicationReview({
       {rx.state === 'draft' && (
         <div className="bean-medical-actions">
           <button
-            disabled={action.busy}
+            className="bean-medical-primary"
+            disabled={
+              action.busy ||
+              dirty ||
+              item.reviewStatus === 'accepted' ||
+              item.warnings.some((warning) => warning.blocking)
+            }
             onClick={() =>
-              void action.run(async () => {
+              void review(async () => {
                 await data(
                   'prescriptions/' + rx.id + '/items/' + item.id,
                   patch({ revision: item.revision, reviewStatus: 'accepted' }),
@@ -1322,12 +1694,13 @@ function MedicationReview({
               }, 'Ready to add when you save.')
             }
           >
-            Looks right
+            <Check size={14} />
+            {item.reviewStatus === 'accepted' ? 'Approved' : 'Looks right'}
           </button>
           <button
             disabled={action.busy}
             onClick={() =>
-              void action.run(async () => {
+              void review(async () => {
                 await data(
                   'prescriptions/' + rx.id + '/items/' + item.id,
                   patch({ revision: item.revision, reviewStatus: 'rejected' }),
@@ -1343,12 +1716,25 @@ function MedicationReview({
     </>
   );
 }
-function Medications({ onChanged }: { onChanged: () => void }) {
+function Medications({
+  onChanged,
+  onAskBean,
+  timezone,
+}: {
+  onChanged: () => void;
+  onAskBean: () => void;
+  timezone: string;
+}) {
+  const [analyticsCaption, setAnalyticsCaption] = useState('30-day adherence & patterns');
+  const [medicineView, setMedicineView] = useState<'today' | 'history' | 'analytics'>(
+    'today',
+  );
   const [status, setStatus] = useState('active'),
     [page, setPage] = useState(1),
-    [date, setDate] = useState(new Date().toLocaleDateString('en-CA')),
+    [date] = useState(new Date().toLocaleDateString('en-CA')),
     [version, setVersion] = useState(0),
-    [adding, setAdding] = useState(false);
+    [adding, setAdding] = useState(false),
+    [editing, setEditing] = useState<MedicalRecord | null>(null);
   const list = useLoad<List<MedicalRecord>>(
       'medications?limit=20&page=' + page + (status ? '&status=' + status : ''),
       version,
@@ -1361,185 +1747,138 @@ function Medications({ onChanged }: { onChanged: () => void }) {
         [...medicationKeys, 'sourcePage', 'sourceExcerpt'].map((key) => [key, null]),
       ),
     ),
-    action = useAction(() => {
+    saved = () => {
       setVersion((v) => v + 1);
       onChanged();
-    }),
-    key = useRef(crypto.randomUUID());
+    };
   return (
     <div className="bean-medicines-page">
+      <header className="bean-records-heading">
+        <h1>Medicines</h1>
+        <p>
+          {medicineView === 'analytics'
+            ? analyticsCaption
+            : 'Your medicines, dose times, and daily tracking.'}
+        </p>
+      </header>
       <h2 className="sr-only">Medications</h2>
-      <section className="bean-dose-overview" aria-labelledby="dose-overview-title">
-        <div className="bean-medicines-section-heading">
-          <div>
-            <span className="bean-medicines-eyebrow">YOUR SCHEDULE</span>
-            <h3 id="dose-overview-title">Dose times</h3>
-          </div>
-          <Clock size={22} aria-hidden="true" />
-        </div>
-        <label className="bean-dose-date">
-          Schedule date
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => {
-              if (e.target.value) setDate(e.target.value);
-            }}
-          />
-        </label>
-        <Loading state={schedule} />
-        {!schedule.loading && !schedule.error && !schedule.result?.data.length && (
-          <div className="bean-dose-empty">
-            <p>No dose times for this date.</p>
-            <small>Open a medicine’s More options to set prescribed times.</small>
-          </div>
-        )}
-        {schedule.result?.data.map((row) => (
-          <div className="bean-dose-schedule-row" key={row.id}>
-            <strong>{String(row.medication.originalMedicationName)}</strong>
-            <div className="bean-dose-time-chips">
-              {(row.data.times as string[]).map((time) => (
-                <span key={time}>{time}</span>
-              ))}
-            </div>
-            <small>{String(row.data.timezone)}</small>
-          </div>
-        ))}
-        <small className="bean-dose-caption">
-          Scheduled times only. Log a dose below when you take it.
-        </small>
-      </section>
-      <div className="bean-medicines-section-heading">
-        <h2>Your medicines</h2>
-        <button
-          className="bean-medical-primary"
-          aria-expanded={adding}
-          aria-controls="bean-add-medicine"
-          onClick={() => setAdding(!adding)}
-        >
-          {adding ? (
-            'Cancel'
-          ) : (
-            <>
-              <Plus size={16} />
-              Add medicine
-            </>
-          )}
-        </button>
-      </div>
-      {adding && (
-        <div id="bean-add-medicine" className="bean-medical-card bean-add-medicine">
-          <h3>Add a medicine</h3>
-          <p>Enter the details from your prescription.</p>
-          <form
-            onChange={() => {
-              key.current = crypto.randomUUID();
-            }}
-            onSubmit={(e) => {
-              e.preventDefault();
-              const form = e.currentTarget,
-                f = new FormData(form);
-              void action.run(async () => {
-                await data('medications', {
-                  ...post({ ...readMedication(f, blank), status: f.get('recordStatus') }),
-                  headers: { 'Idempotency-Key': key.current },
-                });
-                form.reset();
-                setAdding(false);
-                key.current = crypto.randomUUID();
-              }, 'Medication recorded. No doses have been marked taken.');
+      <div className="stitch-view-tabs" role="tablist" aria-label="Medicine view">
+        {(['today', 'history', 'analytics'] as const).map((view) => (
+          <button
+            key={view}
+            role="tab"
+            aria-selected={medicineView === view}
+            onClick={() => {
+              setMedicineView(view);
+              setStatus(view === 'today' ? 'active' : '');
+              setPage(1);
             }}
           >
-            <fieldset disabled={action.busy}>
-              <MedicationFieldsForm value={blank} />
-              <label>
-                Record status
-                <select name="recordStatus" aria-label="Record status">
-                  <option value="active">Active</option>
+            {view === 'today' ? 'Today' : view === 'history' ? 'History' : 'Analytics'}
+          </button>
+        ))}
+      </div>
+      {medicineView === 'analytics' ? (
+        <MedicineAnalytics
+          version={version}
+          onAskBean={onAskBean}
+          timezone={timezone}
+          onRangeChange={setAnalyticsCaption}
+        />
+      ) : (
+        <>
+          <div className="bean-medicines-section-heading">
+            <h2>{medicineView === 'today' ? 'Today' : 'Your medicines'}</h2>
+            {medicineView === 'today' ? (
+              <button
+                className="bean-medical-primary"
+                aria-expanded={adding}
+                onClick={() => setAdding(true)}
+              >
+                <Plus size={16} />
+                Add medicine
+              </button>
+            ) : (
+              <label className="bean-medicines-history-filter">
+                <span className="sr-only">Medication view</span>
+                <select
+                  aria-label="Medication view"
+                  value={status}
+                  onChange={(e) => {
+                    setStatus(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="">All medication history</option>
                   <option value="ended">Ended</option>
                   <option value="discontinued">Explicitly discontinued</option>
                 </select>
               </label>
-              <button className="bean-medical-primary">Add medication</button>
-            </fieldset>
-          </form>
-        </div>
-      )}
-      {action.feedback}
-      <div className="bean-medicines-tabs" aria-label="Medicine list">
-        <button
-          aria-pressed={status === 'active'}
-          onClick={() => {
-            setStatus('active');
-            setPage(1);
-          }}
-        >
-          Current
-        </button>
-        <button
-          aria-pressed={status !== 'active'}
-          onClick={() => {
-            setStatus('');
-            setPage(1);
-          }}
-        >
-          History
-        </button>
-      </div>
-      {status !== 'active' && (
-        <label className="bean-medicines-history-filter">
-          Medication view
-          <select
-            aria-label="Medication view"
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">All medication history</option>
-            <option value="ended">Ended</option>
-            <option value="discontinued">Explicitly discontinued</option>
-          </select>
-        </label>
-      )}
-      <Loading state={list} />
-      {!list.loading && !list.error && !list.result?.data.length && (
-        <div className="bean-medicines-empty">
-          <Pill size={30} aria-hidden="true" />
-          <h3>
-            {status === 'active'
-              ? 'No current medicines yet'
-              : 'No medicines in this view'}
-          </h3>
-          <p>Add a medicine above or import a reviewed prescription from Records.</p>
-        </div>
-      )}
-      {list.result?.data.map((med) => (
-        <MedicationCard
-          key={med.id + ':' + med.revision}
-          record={med}
-          onSaved={() => {
-            setVersion((v) => v + 1);
-            onChanged();
-          }}
-        />
-      ))}
-      {list.result && (
-        <Pages page={page} setPage={setPage} hasMore={list.result.meta.hasMore} />
+            )}
+          </div>
+          {adding && (
+            <MedicineSheet
+              blank={blank}
+              onClose={() => setAdding(false)}
+              onSaved={saved}
+            />
+          )}
+          {editing && (
+            <MedicineSheet
+              record={editing}
+              blank={blank}
+              onClose={() => setEditing(null)}
+              onSaved={saved}
+            />
+          )}
+          <Loading state={list} />
+          {!list.loading && !list.error && !list.result?.data.length && (
+            <div className="bean-medicines-empty">
+              <Pill size={30} aria-hidden="true" />
+              <h3>
+                {status === 'active'
+                  ? 'No current medicines yet'
+                  : 'No medicines in this view'}
+              </h3>
+              <p>Add a medicine above or import a reviewed prescription from Records.</p>
+            </div>
+          )}
+          {list.result?.data.map((med) => (
+            <MedicationCard
+              key={med.id + ':' + med.revision}
+              record={med}
+              times={
+                schedule.result?.data
+                  .filter(
+                    (row) =>
+                      row.data.medicationId === med.id || row.medication.id === med.id,
+                  )
+                  .flatMap((row) => row.data.times as string[]) ?? []
+              }
+              onSaved={saved}
+              onEdit={() => setEditing(med)}
+            />
+          ))}
+          {list.result && (
+            <Pages page={page} setPage={setPage} hasMore={list.result.meta.hasMore} />
+          )}
+        </>
       )}
     </div>
   );
 }
 function MedicationCard({
   record,
+  times = [],
   onSaved,
+  onEdit,
 }: {
   record: MedicalRecord;
+  times?: string[];
   onSaved: () => void;
+  onEdit: () => void;
 }) {
   const action = useAction(onSaved),
-    [logs, setLogs] = useState<MedicalRecord[] | null>(null),
     key = useRef(crypto.randomUUID());
   const med = record.data;
   return (
@@ -1549,212 +1888,72 @@ function MedicationCard({
           <Pill size={20} />
         </span>
         <div>
-          <h3>{String(med.originalMedicationName)}</h3>
+          <h3>
+            {String(med.originalMedicationName)}
+            {med.strength
+              ? ' ' + [med.strength, med.strengthUnit].filter(Boolean).join(' ')
+              : ''}
+          </h3>
           {Boolean(med.strength || med.strengthUnit) && (
             <span className="bean-medicine-strength">
               {[med.strength, med.strengthUnit].filter(Boolean).join(' ')}
             </span>
           )}
         </div>
+        <button
+          type="button"
+          className="exact-medicine-edit"
+          aria-label={'Edit ' + String(med.originalMedicationName)}
+          onClick={onEdit}
+        >
+          Edit
+        </button>
         <span className="bean-medical-badge">{String(med.status)}</span>
       </div>
-      {Boolean(med.dosageAmount || med.frequency) && (
-        <p className="bean-medicine-dose-info">
-          {[[med.dosageAmount, med.dosageUnit].filter(Boolean).join(' '), med.frequency]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
+      {(times.length > 0 ||
+        Boolean(med.dosageAmount || med.dosageUnit || med.frequency)) && (
+        <div className="exact-medicine-meta">
+          <span>{times.length ? times.join(' · ') : '—'}</span>
+          <i aria-hidden="true">·</i>
+          <span>{String(med.frequency ?? '—')}</span>
+          <i aria-hidden="true">·</i>
+          <span>
+            {[med.dosageAmount, med.dosageUnit].filter(Boolean).join(' ') || '—'}
+          </span>
+        </div>
       )}
       <p className="bean-medicine-instructions">
         {String(med.originalInstructions ?? 'Instructions not recorded.')}
       </p>
       {record.prescriptionId && <small>From your reviewed prescription</small>}
-      <details className="bean-medication-dose">
-        <summary>Log a dose</summary>
-        <form
-          onChange={() => {
-            key.current = crypto.randomUUID();
-          }}
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            void action.run(async () => {
-              await data('medication-logs', {
-                ...post({
-                  medicationId: record.id,
-                  status: f.get('status'),
-                  occurredAt: new Date(String(f.get('at'))).toISOString(),
-                  scheduledFor: null,
-                  notes: f.get('notes'),
-                  sideEffects: f.get('effects'),
-                }),
-                headers: { 'Idempotency-Key': key.current },
-              });
-              key.current = crypto.randomUUID();
-              setLogs(
-                (
-                  await request<List<MedicalRecord>>(
-                    'medication-logs?medicationId=' + record.id,
-                  )
-                ).data,
-              );
-            }, 'Dose log saved.');
-          }}
-        >
-          <label>
-            Dose status
-            <select aria-label="Dose status" name="status">
-              <option value="taken">Taken</option>
-              <option value="missed">Missed (explicitly reported)</option>
-              <option value="skipped">Skipped</option>
-            </select>
-          </label>
-          <label>
-            Event date and time
-            <input
-              type="datetime-local"
-              name="at"
-              required
-              defaultValue={new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-                .toISOString()
-                .slice(0, 16)}
-            />
-          </label>
-          <details>
-            <summary>Notes or side effects (optional)</summary>
-            <label>
-              Notes
-              <textarea name="notes" maxLength={2000} />
-            </label>
-            <label>
-              Patient-reported side effects
-              <textarea name="effects" maxLength={2000} />
-            </label>
-          </details>
-          <button className="bean-medical-primary" disabled={action.busy}>
-            Save dose log
-          </button>
-        </form>
-      </details>
-      <details className="bean-medication-options">
-        <summary>More options</summary>
-        <details>
-          <summary>Set dose times</summary>
-          <form
-            onChange={() => {
-              key.current = crypto.randomUUID();
-            }}
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              void action.run(async () => {
-                await data('medications/' + record.id + '/schedules', {
-                  ...post({
-                    times: f.getAll('times').map(String).filter(Boolean),
-                    daysOfWeek: f.getAll('days').map((value) => Number(value)),
-                    startDate: med.startDate ?? null,
-                    endDate: med.endDate ?? null,
-                    verified: true,
-                  }),
-                  headers: { 'Idempotency-Key': key.current },
-                });
-                key.current = crypto.randomUUID();
-              }, 'Verified schedule saved.');
-            }}
-          >
-            <p>
-              Only use explicit prescribed fixed times. Complex tapering or as-needed
-              instructions cannot become schedules.
-            </p>
-            <ScheduleTimes />
-            <ScheduleDays />
-            <label className="bean-medical-check">
-              <input type="checkbox" required />I verified the times against my prescribed
-              instructions.
-            </label>
-            <button disabled={action.busy || med.status !== 'active'}>
-              Save verified schedule
+      {med.status === 'active' && (
+        <div className="exact-dose-actions">
+          {(['taken', 'skipped'] as const).map((status) => (
+            <button
+              key={status}
+              disabled={action.busy}
+              onClick={() =>
+                void action.run(async () => {
+                  await data('medication-logs', {
+                    ...post({
+                      medicationId: record.id,
+                      status,
+                      occurredAt: new Date().toISOString(),
+                      scheduledFor: null,
+                      notes: '',
+                      sideEffects: '',
+                    }),
+                    headers: { 'Idempotency-Key': key.current },
+                  });
+                  key.current = crypto.randomUUID();
+                }, 'Dose log saved.')
+              }
+            >
+              {status === 'taken' ? 'Mark taken' : 'Skip'}
             </button>
-          </form>
-        </details>
-        <details>
-          <summary>Update medication status</summary>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              void action.run(async () => {
-                await data(
-                  'medications/' + record.id,
-                  patch({
-                    revision: record.revision,
-                    status: f.get('status'),
-                    reason: f.get('reason'),
-                    confirm: true,
-                  }),
-                );
-              }, 'Medication status updated with a history event.');
-            }}
-          >
-            <p>
-              A medication missing from a newer prescription is not automatically
-              discontinued.
-            </p>
-            <label>
-              Confirmed status
-              <select
-                aria-label="Confirmed status"
-                name="status"
-                defaultValue={String(med.status)}
-              >
-                <option value="active">Active</option>
-                <option value="ended">Ended</option>
-                <option value="discontinued">Explicitly discontinued</option>
-              </select>
-            </label>
-            <label>
-              Documented reason
-              <textarea name="reason" required maxLength={2000} />
-            </label>
-            <label className="bean-medical-check">
-              <input type="checkbox" required />I explicitly confirm this change based on
-              my treatment information.
-            </label>
-            <button disabled={action.busy}>Confirm status change</button>
-          </form>
-        </details>
-        <button
-          disabled={action.busy}
-          onClick={() =>
-            void action.run(
-              async () =>
-                setLogs(
-                  (
-                    await request<List<MedicalRecord>>(
-                      'medication-logs?medicationId=' + record.id,
-                    )
-                  ).data,
-                ),
-              '',
-            )
-          }
-        >
-          View dose history
-        </button>
-        {logs && (
-          <div>
-            {!logs.length && <p>No doses logged yet.</p>}
-            {logs.map((log) => (
-              <p key={log.id}>
-                {String(log.data.status)} · {String(log.data.occurredAt)}
-                {log.data.sideEffects
-                  ? ' · Patient report: ' + String(log.data.sideEffects)
-                  : ''}
-              </p>
-            ))}
-          </div>
-        )}
-      </details>
+          ))}
+        </div>
+      )}
       {action.feedback}
     </div>
   );

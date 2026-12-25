@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T15:14:38.107Z",
+  "generatedAt": "2026-12-21T18:32:16.011Z",
   "model": "gemini-3.5-flash-lite",
   "syntheticOnly": true,
   "simulatedHandwriting": true,
@@ -68,7 +68,7 @@
           "total": 1
         },
         "frequency": {
-          "correct": 2,
+          "correct": 1,
           "total": 2
         },
         "duration": {
@@ -290,7 +290,7 @@
         "evidence": "SYNTHETIC LABORATORY REPORT Specimen: serum; collected 2026-12-18 Creatinine 1.4 mg/dL"
       }
     ],
-    "evidence": "Page 1 is a prescription and page 2 is a laboratory report.",
+    "evidence": "Page 1 is a prescription containing medication instructions. Page 2 is a laboratory report containing serum creatinine results.",
     "warnings": [],
     "requiresClarification": false
   },

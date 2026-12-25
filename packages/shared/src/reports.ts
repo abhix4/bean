@@ -18,6 +18,14 @@ export const reportTestSchema = z
     sourceExcerpt: z.string().max(1200).nullable(),
   })
   .strict();
+export const measurementAdvisorySchema = z
+  .object({
+    unit: z.string().max(80).nullable(),
+    specimenType: z
+      .enum(['serum', 'plasma', 'blood', 'whole blood', 'urine'])
+      .nullable(),
+  })
+  .strict();
 export const extractedMeasurementSchema = z
   .object({
     biomarker: z.string().max(120).nullable(),
@@ -33,6 +41,7 @@ export const extractedMeasurementSchema = z
     specimenType: z.string().max(100).nullable(),
     sourcePage: z.number().int().min(1).max(200).nullable(),
     sourceExcerpt: z.string().max(1200).nullable(),
+    advisorySuggestions: measurementAdvisorySchema.optional(),
   })
   .strict();
 export const reportExtractionSchema = z
@@ -75,6 +84,7 @@ export const confirmReportSchema = z
   .strict();
 export type ValidationWarning = { code: string; message: string; blocking: boolean };
 export type ReportDto = {
+  processingProvider?: string;
   id: string;
   originalFilename: string;
   mimeType: string;

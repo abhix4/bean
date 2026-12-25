@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": [
+    "scripts/knowledge/**/*.ts",
+    "scripts/ingest-document.ts",
+    "packages/knowledge/src/**/*.ts"
+  ]
+}

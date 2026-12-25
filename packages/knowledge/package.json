@@ -1,0 +1,9 @@
+{
+  "name": "@bean/knowledge",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "zod": "^4.1.12",
+    "@huggingface/tokenizers": "^0.1.3"
+  }
+}

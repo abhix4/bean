@@ -1,0 +1,219 @@
+{
+  "status": "exact extraction spans verified; candidate judgments pending independent human review",
+  "sourceSha256": "fe591ab5678560f329df975228400e37590ad8f67f5354f678bc61f1f9208d0c",
+  "passages": [
+    {
+      "id": "glucose-albumin",
+      "source": "intechopen-1175051",
+      "page": 2,
+      "quote": "The kidney's filtering units are filled with tiny blood vessels. High blood sugar levels can cause these vessels to narrow and clog over time. When there is insufficient blood, the kidneys suffer damage, and albumin passes through these filters and ends up in the urine, where it should not be.",
+      "start": 0,
+      "end": 294,
+      "sourceBlock": "ea577f8770239d0ae57d42e70f2e37c3b5c611e800ca7b2825c6a4e2d256ef15"
+    },
+    {
+      "id": "gfr-table",
+      "source": "intechopen-1175051",
+      "page": 2,
+      "quote": "Table 1.\n\n| Stage   | Description                           | GFR (mL/min/1.73m 2 )   |\n|---------|---------------------------------------|-------------------------|\n| 1       | Kidney damage with normal or high GFR | >90                     |\n| 2       | Mild decrease in GFR                  | 60-89                   |\n| 3a      | Mild-to-moderate decrease in GFR      | 45-59                   |\n| 3b      | Moderate to deVere decrease in GFR    | 30-44                   |\n| 4       | Severely decrease GFR                 | 15-29                   |\n| 5       | Kidney failure                        | <15 or dialysis         |",
+      "start": 0,
+      "end": 633,
+      "sourceBlock": "785bc5502a89e873b1ed228459e9e7246a842a3c349c812514f40f251dc98cb8"
+    },
+    {
+      "id": "albumin-table",
+      "source": "intechopen-1175051",
+      "page": 2,
+      "quote": "Table 2.\n\n| Category   | Albumin excretion rate (mg/24 h)   | Albumin: creatinine ratio (mg/mmol)   | Terms                      |\n|------------|------------------------------------|---------------------------------------|----------------------------|\n| A1         | <30                                | <3                                    | Normal to mildly increased |\n| A2         | 30-300                             | 3-30                                  | Moderately increased       |\n| A3         | >300                               | >30                                   | Severely increased         |",
+      "start": 0,
+      "end": 614,
+      "sourceBlock": "1565611e1564533bad3a12be638f9ac24898235e37b073c53e2cb3630cbb7210"
+    },
+    {
+      "id": "hypertension-cycle",
+      "source": "intechopen-1175051",
+      "page": 3,
+      "quote": "High blood pressure can constrict and narrow blood vessels, causing them to become damaged and weak throughout the body, including the kidneys. Blood flow is reduced due to the narrowing. If the blood vessels in your kidneys are damaged, they may no longer function properly. When this occurs, kidneys are unable to remove all waste and excess fluid from body. Extra fluid in the blood vessels can raise blood pressure even higher, starting a dangerous cycle that can lead to kidney failure.",
+      "qualifier": "If the blood vessels",
+      "start": 0,
+      "end": 491,
+      "sourceBlock": "e2d9b792d6beb448249496ff2f8164660cb88343ee198e0715e28316b380c62b"
+    },
+    {
+      "id": "tin-distinction",
+      "source": "intechopen-1175051",
+      "page": 3,
+      "quote": "GFR is reduced in acute TIN due to interstitial edema, lymphocyte and plasma cell infiltration, and poor tubular function. The decrease in GFR in chronic TIN is caused by fibrosis of the interstitium rather than edema. If prolonged, acute interstitial inflammatory reactions can lead to accumulation of extracellular matrix that causes irreversible impairment of renal function with interstitial fibrosis and tubular atrophy.",
+      "qualifier": "If prolonged",
+      "start": 0,
+      "end": 425,
+      "sourceBlock": "17850e3c875189e1b75216506db2edea8655ef05430e170e6035e9a33bcd30ad"
+    },
+    {
+      "id": "myeloma",
+      "source": "intechopen-1175051",
+      "page": 4,
+      "quote": "Renal disease in myeloma is typically characterized by renal insufficiency and proteinuria. Patients with myeloma may occasionally present with renal tubular dysfunction, including acidification and concentration defects and, in rare cases, the Fanconi syndrome.",
+      "qualifier": "may occasionally",
+      "start": 0,
+      "end": 262,
+      "sourceBlock": "6fe0374856f7b8cb61f90264e3ba44eb931bfdbb2223ad7e72ebcc9b162441c6"
+    },
+    {
+      "id": "diabetes-condition",
+      "source": "intechopen-1175051",
+      "page": 5,
+      "quote": "If patients are known case of diabetes, they should have good control of their glucose [10].",
+      "qualifier": "If patients",
+      "start": 293,
+      "end": 385,
+      "sourceBlock": "2bed7bf611cc4ece2e3cb874aae48e7ba37bdfa8cbe765cece0461fabc28c90e"
+    },
+    {
+      "id": "stage3-ranges",
+      "source": "intechopen-1175051",
+      "page": 6,
+      "quote": "At this stage, the patient will have symptoms that indicate enough damage to start producing symptoms. This happens when 15% of the function of normal ­kidney remains is attained. Stage 3 can be categorized into 3a and 3b. Stage 3a is kidney function having mild-to-moderate function loss with GFR 45-59 mL/ min, whereas 3b is moderate-to-severe loss of kidney function with GFR 30-44 mL/min. At this point, a CKD patient may have developed anemia and renal osteodystrophy [11].",
+      "qualifier": "may have developed",
+      "start": 0,
+      "end": 478,
+      "sourceBlock": "2bea72b9c96c0b98c72e7c4749b28f96eb0fbb760935914990fc634fa92f8a44"
+    },
+    {
+      "id": "stage4-electrolytes",
+      "source": "intechopen-1175051",
+      "page": 7,
+      "quote": "Also, there will be hyperkalemia and hyperphosphatemia that leads to cardiac dysrhythmia.",
+      "start": 205,
+      "end": 294,
+      "sourceBlock": "8a693aabb956cf72e4f9e0654260738f45328225985f53f93b3c2c83f7609454"
+    },
+    {
+      "id": "complications-table",
+      "source": "intechopen-1175051",
+      "page": 7,
+      "quote": "Table 3. Complication of CKD on multiple systems in body.\n\n| System                  | Complication                                                                                                                               |\n|-------------------------|--------------------------------------------------------------------------------------------------------------------------------------------|\n| Central nervous system  | Difficulty concentrating, mood swing, seizure, depression, uremic encephalopathy, and coma.                                                |\n| Circulatory blood       | Anemia, fluid and electrolyte imbalance, edema, metabolic acidosis, hyperkalemia, hyperphosphatemia, hypocalcemia, and bleeding tendency.  |\n| Cardiovascular system   | Hypertension, cardiac dysrhythmia, left ventricular hypertrophy, tachycardia, and hypervolemia.                                            |\n| Respiratory system      | Pulmonary edema, difficulty in breathing due to excess fluid, Kussmaul respiration due to metabolic acidosis.                              |\n| Gastrointestinal system | Gastrointestinal bleeding, nausea and vomiting, loss of appetite due to uremia, metallic taste in the mouth, hiccup, and uremic halitosis. |\n| Integumentary system    | Uremic frost, pruritus, bruises, and pallor with edema.                                                                                    |\n| Musculoskeletal system  | Mineral bone disease or osteodystrophy.                                                                                                    |\n| Endocrine system        | Hyperparathyroidism.                                                                                                                       |\n| Immune system           | High risk for immune suppression and infection.                                                                                            |",
+      "start": 0,
+      "end": 1917,
+      "sourceBlock": "abbdaa14dba8e2dde1c8013daa9c13af23e4e39a3e31235fdff2a327e8bf96be"
+    },
+    {
+      "id": "mra-risk",
+      "source": "intechopen-1175051",
+      "page": 8,
+      "quote": "Despite a rise in hyperkalemia, classic mineralocorticoid receptor (MR) antagonists have been beneficial in reducing cardiovascular events and death in individuals with heart failure and reduced ejection fraction (EF).",
+      "qualifier": "Despite a rise in hyperkalemia",
+      "start": 355,
+      "end": 573,
+      "sourceBlock": "a9e05aa335b86c41e06660547507e24dd811f87adcf9464bca97abfe114f18ff"
+    },
+    {
+      "id": "ptf-uncertainty",
+      "source": "intechopen-1175051",
+      "page": 9,
+      "quote": "To find out if PTF might improve renal outcomes in individuals undergoing proven-effective treatments, more clinical trials are required.",
+      "qualifier": "more clinical trials are required",
+      "start": 1506,
+      "end": 1643,
+      "sourceBlock": "26d59432222890595d9b2f2e9fcf3f19810d2c17840fea7a9ffa0c384038d7c1"
+    },
+    {
+      "id": "sglt2-mechanism",
+      "source": "intechopen-1175051",
+      "page": 10,
+      "quote": "SGLT2 inhibitors are glucose-lowering medications that decrease the renal filtrate's ability to absorb glucose, hence eliminating excess glucose through a glucosuric action [38].",
+      "start": 274,
+      "end": 452,
+      "sourceBlock": "517db512518e78f052330b7c8a8bfbf4ae32bfb07633d432eac7d1a70da9e129"
+    },
+    {
+      "id": "herb-animal-model",
+      "source": "intechopen-1175051",
+      "page": 11,
+      "quote": "A decoction of the roots of two Chinese herbs, Astragalus membranaceus and Angelica sinensis, has exhibited antifibrotic effects in rats with chronic kidney disorders and improved renal blood flow in rats with acute ischemic renal injury [45].",
+      "qualifier": "in rats",
+      "start": 350,
+      "end": 593,
+      "sourceBlock": "113bf1635a4c00917aed44d5977402bb7fb49656843a1f0c95428f1ed7ebb54e"
+    },
+    {
+      "id": "herb-safety",
+      "source": "intechopen-1175051",
+      "page": 12,
+      "quote": "There is no disagreement that natural products represent a significant untapped source of novel CKD therapy. Clinical and preclinical trials of plant extracts have occasionally shown benefits; however, some research has also shown that plant extracts can cause chronic organ dysfunction when administered over time due to the presence of toxic compounds. Natural products are frequently regarded as safer than standard drugs, and many of our current medications are developed from herbs. Nonetheless, several researchers are concerned about their safe use.",
+      "qualifier": "however",
+      "start": 0,
+      "end": 556,
+      "sourceBlock": "c44d3d6bb7ce2606f99770d7a01abce24f9187f9058b1dba03d58f1f2102744d"
+    },
+    {
+      "id": "rrt-modalities",
+      "source": "intechopen-1175051",
+      "page": 12,
+      "quote": "The three modalities of RRT are hemodialysis, peritoneal dialysis, and kidney transplantation. The choice of treatment is the patient's preference and according to their condition.",
+      "qualifier": "according to their condition",
+      "start": 327,
+      "end": 507,
+      "sourceBlock": "040414f97c51fb88c1eae6446ce4a76935901edb1c98e36681a6084df579311d"
+    },
+    {
+      "id": "pd-involvement",
+      "source": "intechopen-1175051",
+      "page": 13,
+      "quote": "Peritoneal dialysis is a more suggested procedure for patients than hemodialysis due to less physiological stress, does not require vascular access, and can be done at home, and the patients have more flexibility. Although this is the most suggested procedure, it still needs more patient involvement than in-center hemodialysis.",
+      "qualifier": "Although",
+      "start": 179,
+      "end": 508,
+      "sourceBlock": "22077545de531a72cb7658c25be7713d03f0a1fd2bb077700f8bb9ec2713570e"
+    },
+    {
+      "id": "capd-adult",
+      "source": "intechopen-1175051",
+      "page": 13,
+      "quote": "Continuous ambulatory peritoneal dialysis (CAPD) that does not require a machine for exchange. For an adult, approximately 2 to 3 L of dialysate can be used four to five times per day. Dialysate is a glucose solution for the process of osmosis.",
+      "qualifier": "For an adult",
+      "start": 0,
+      "end": 244,
+      "sourceBlock": "63cf4e8de950cb6a2ddfd83eca23ecbbb5594710958e18dd9231d015ed8b4b6f"
+    },
+    {
+      "id": "peritonitis",
+      "source": "intechopen-1175051",
+      "page": 14,
+      "quote": "Although peritoneal dialysis is a recommended procedure, it still can be a failure for patients if an aseptic technique is not applied. Therefore, all the patients with peritoneal dialysis will be given training and health education to maintain the aseptic technique and adhere to the procedure without the main complication, which is peritonitis [62].",
+      "qualifier": "if an aseptic technique is not applied",
+      "start": 0,
+      "end": 352,
+      "sourceBlock": "754cf6e6034989a0960552d569ec8846692a8f0bc0799baea1c22d1d93325916"
+    },
+    {
+      "id": "donor-types",
+      "source": "intechopen-1175051",
+      "page": 14,
+      "quote": "There are three types of kidney donors: living-related donor, living nonrelated donor, and cadaveric donor [64].",
+      "start": 461,
+      "end": 573,
+      "sourceBlock": "c50cdcf3ac8b481c1c51ad3f82815bd4b642f6adc471f68d78c9687f07450185"
+    },
+    {
+      "id": "activity-limits",
+      "source": "intechopen-1175051",
+      "page": 15,
+      "quote": "Physical activity is needed, and it should be within the patients' capabilities. Exercise can improve cardiovascular health, muscle strength, and overall well-being. Recommend activities such as walking, swimming, or light resistance training, considering the individual's fitness and any physical limitations.",
+      "qualifier": "within the patients' capabilities",
+      "start": 0,
+      "end": 310,
+      "sourceBlock": "8ab9d54fd146145df04a6ac2a3c73f93124cfd39611140fab9a5707f6ed02d64"
+    },
+    {
+      "id": "palliative-eligibility",
+      "source": "intechopen-1175051",
+      "page": 16,
+      "quote": "Palliative care and hospice service can be considered for patients with advanced CKD, focusing on symptom management, pain relief, and improving the quality of life. These services provide comprehensive support for patients and their families during the end-of-life stage.",
+      "qualifier": "advanced CKD",
+      "start": 0,
+      "end": 272,
+      "sourceBlock": "785d120e12256d8bad75d7dc5fc495da38ae651e3b0842d540b65a8b1f449758"
+    }
+  ]
+}

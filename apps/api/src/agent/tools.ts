@@ -50,13 +50,20 @@ function numberInUnit(source: string, unit: string) {
   );
   return found ? Number(found[1]) : null;
 }
+function explicitLogIntensity(source: string) {
+  const match = source.match(
+    /\b(\d{1,2})\s*(?:\/\s*10|out of 10)\b|\b(?:intensity|severity|pain)\s*(?:is|of)?\s*(\d{1,2})\b/i,
+  );
+  return match ? Number(match[1] ?? match[2]) : null;
+}
 export function tools(s: ReturnType<typeof healthService>, ctx: AgentContext) {
   let calls = 0;
+  const callLimit = Math.max(20, (ctx.fluidIntent?.entries.length ?? 0) + 8);
   const run = async (
     action: () => Promise<AgentToolResult>,
   ): Promise<AgentToolResult> => {
     try {
-      if (++calls > 20)
+      if (++calls > callLimit)
         return {
           kind: 'error',
           code: 'TOOL_LIMIT',
@@ -74,22 +81,19 @@ export function tools(s: ReturnType<typeof healthService>, ctx: AgentContext) {
   ): Promise<AgentToolResult> {
     return run(async () => {
       const index = Number(args.sourceIndex),
-        source = sourceFor(ctx, index);
+        source = kind === 'fluids' ? ctx.sources[index] : sourceFor(ctx, index);
       const { sourceIndex: _, ...data } = args;
       void _;
       if (kind === 'fluids') {
-        const ml =
-          numberInUnit(source, 'ml') ??
-          numberInUnit(source, 'milliliters') ??
-          numberInUnit(source, 'millilitres');
-        const liters =
-          numberInUnit(source, 'l') ??
-          numberInUnit(source, 'liters') ??
-          numberInUnit(source, 'litres');
+        const entry =
+          ctx.fluidIntent?.status === 'ready'
+            ? ctx.fluidIntent.entries.find((entry) => entry.sourceIndex === index)
+            : undefined;
         if (
-          !/\b(drank|had|consumed|log|record|add)\b/i.test(source) ||
-          (ml ?? (liters === null ? null : liters * 1000)) !== data.amountMl ||
-          !source.toLowerCase().includes(String(data.fluidType).toLowerCase())
+          !entry ||
+          !source ||
+          entry.amountMl !== data.amountMl ||
+          entry.fluidType.toLowerCase() !== String(data.fluidType).trim().toLowerCase()
         )
           throw new ClarificationNeeded(
             'Please state the fluid type and exact amount, including units.',
@@ -116,6 +120,34 @@ export function tools(s: ReturnType<typeof healthService>, ctx: AgentContext) {
           throw new ClarificationNeeded(
             'Please give both blood pressure numbers, such as 120/80 mmHg.',
           );
+      } else if (kind === 'logs') {
+        const description = String(data.description).trim();
+        if (
+          !/^(?:please\s+)?(?:(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?(?:log|record|add|save)|i\s+(?:(?:would\s+like|want)\s+to)\s+(?:log|record|add|save))\b/i.test(
+            source,
+          )
+        )
+          throw new ClarificationNeeded(
+            'Please explicitly ask me to save this health event before I record it.',
+          );
+        if (
+          !description ||
+          !source.toLowerCase().includes(description.toLowerCase())
+        )
+          throw new ClarificationNeeded(
+            'Please state the health event you want recorded using the same words.',
+          );
+        if (explicitLogIntensity(source) !== (data.intensity ?? null))
+          throw new ClarificationNeeded(
+            'Please state the event intensity explicitly on a 1–10 scale.',
+          );
+        for (const field of ['location', 'duration'] as const) {
+          const value = String(data[field] ?? '').trim();
+          if (value && !source.toLowerCase().includes(value.toLowerCase()))
+            throw new ClarificationNeeded(
+              `Please state the ${field === 'location' ? 'location' : 'duration'} in your message before I save it.`,
+            );
+        }
       } else if (
         !String(data.unit).trim() ||
         !source.toLowerCase().includes(String(data.marker).toLowerCase()) ||
@@ -226,6 +258,26 @@ export function tools(s: ReturnType<typeof healthService>, ctx: AgentContext) {
         })
         .strict(),
       execute: (input) => write('labs', input),
+    }),
+    logHealthEvent: tool({
+      description:
+        'Save a user-reported health event only when they explicitly ask to log, record, add or save it. Copy the event description and any 1–10 intensity, location and duration from the latest message exactly; use null for unstated optional details.',
+      inputSchema: z
+        .object({
+          ...entry,
+          description: z.string().trim().min(1).max(200),
+          intensity: z.number().int().min(1).max(10).nullable().default(null),
+          location: z.string().trim().max(160).nullable().default(null),
+          duration: z.string().trim().max(120).nullable().default(null),
+        })
+        .strict(),
+      execute: (input) => write('logs', input),
+    }),
+    getHealthLogHistory: tool({
+      description:
+        'Read the user’s paginated self-reported health log for an optional UTC timestamp range. Do not infer diagnoses or clinical meaning.',
+      inputSchema: historyInput,
+      execute: (input) => history('logs', input),
     }),
     getFluidIntakeHistory: tool({
       description:
