@@ -1,26 +1,31 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 
 export function BottomSheet({
   title,
   subtitle,
+  label = title,
   onClose,
   children,
 }: {
   title: string;
-  subtitle: string;
+  subtitle?: string;
+  label?: string;
   onClose: () => void;
   children: (requestClose: () => void) => ReactNode;
 }) {
   const [closing, setClosing] = useState(false),
     closingRef = useRef(false),
     timer = useRef<number | null>(null);
-  useEffect(
-    () => () => {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    return () => {
+      element.close();
       if (timer.current !== null) window.clearTimeout(timer.current);
-    },
-    [],
-  );
+    };
+  }, []);
   const requestClose = () => {
     if (closingRef.current) return;
     closingRef.current = true;
@@ -29,17 +34,19 @@ export function BottomSheet({
     timer.current = window.setTimeout(onClose, reduced ? 0 : 240);
   };
   return (
-    <div
-      className={`kidney-log-overlay fixed [inset:0] left-[50%] [transform:translateX(-50%)] w-[min(430px,_100%)] bg-[#263d3055] backdrop-blur-[3px] z-[50] flex items-end ${closing ? 'is-closing' : ''}`}
-      onClick={requestClose}
+    <dialog
+      ref={dialog}
+      className={`kidney-log-overlay ${closing ? 'is-closing' : ''}`}
+      aria-label={label}
+      onCancel={(event) => {
+        event.preventDefault();
+        requestClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) requestClose();
+      }}
     >
-      <section
-        className="exact-log-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onClick={(e) => e.stopPropagation()}
-      >
+      <section className="exact-log-sheet">
         <div className="w-[35px] h-[4px] bg-[#d7ddce] rounded-[3px] [margin:auto]" />
         <div
           data-ui="section-heading"
@@ -55,9 +62,9 @@ export function BottomSheet({
             <X size={20} />
           </button>
         </div>
-        <p className="text-[#9aa38f] text-[length:var(--type-label)]">{subtitle}</p>
+        {subtitle && <p>{subtitle}</p>}
         {children(requestClose)}
       </section>
-    </div>
+    </dialog>
   );
 }

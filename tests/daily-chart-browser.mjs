@@ -22,6 +22,10 @@ try {
     ['fluids', { amountMl: 401, fluidType: 'Water', measuredAt: '2026-12-10T08:00:00Z' }],
     ['fluids', { amountMl: 402, fluidType: 'Water', measuredAt: '2026-10-10T08:00:00Z' }],
     [
+      'blood-pressure',
+      { systolic: 120, diastolic: 80, measuredAt: '2026-12-20T08:00:00Z' },
+    ],
+    [
       'labs',
       {
         marker: 'Creatinine',
@@ -105,6 +109,15 @@ try {
     'umol/L',
   );
   await expect(page.locator('.recharts-area-dot')).toHaveCount(1);
+  await page.getByRole('tab', { name: 'History', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Chart unit' })).toBeHidden();
+  await expect(page.locator('.record-entry')).toHaveCount(4);
+  await page.getByRole('tab', { name: 'Analytics', exact: true }).click();
+  await page.getByRole('button', { name: 'BP', exact: true }).click();
+  await expect(page.getByText('120/80', { exact: true })).toBeVisible();
+  await expect(page.getByText('Systolic', { exact: true })).toBeVisible();
+  await expect(page.getByText('Diastolic', { exact: true })).toBeVisible();
+  await expect(page.locator('.recharts-line-dot')).toHaveCount(2);
   await page.setViewportSize({ width: 320, height: 740 });
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),

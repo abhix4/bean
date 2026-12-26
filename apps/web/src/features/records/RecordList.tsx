@@ -1,13 +1,18 @@
+import { PageLoader } from '../../ui/PageLoader';
+import { MoodLogSummary } from '../logs/MoodFace';
 import { SearchSelect } from '../../ui/SearchPicker';
 import { dailyChart, fillDailyChart, chartDayLabel } from './daily-chart';
 import { useState, useEffect } from 'react';
-import { Activity, Trash2, Pencil } from 'lucide-react';
+import { Activity, Trash2, Pencil, Plus } from 'lucide-react';
 import {
   ResponsiveContainer,
   ComposedChart,
   Area,
   Bar,
   XAxis,
+  YAxis,
+  CartesianGrid,
+  Line,
   Tooltip,
   Text,
 } from 'recharts';
@@ -21,9 +26,7 @@ import { dateRangeLength, type DateRange } from './record-dates';
 
 const display = (r: HealthRecord) =>
   r.description !== undefined
-    ? r.intensity == null
-      ? 'Personal health log'
-      : `Intensity ${r.intensity}/10`
+    ? r.description
     : r.amountMl !== undefined
       ? `${r.amountMl} ml`
       : r.systolic
@@ -32,10 +35,10 @@ const display = (r: HealthRecord) =>
           ? `${r.value}${r.unit ? ' ' + r.unit : ' · no unit'}`
           : r.volumeMl != null
             ? `${r.volumeMl} ml`
-            : 'Event recorded';
+            : 'Entry recorded';
 
-const time = (v: string) =>
-  new Date(v).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const time = (v: string, timeZone: string) =>
+  new Date(v).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone });
 
 function ChartAxisTick({
   x,
@@ -60,7 +63,8 @@ function ChartAxisTick({
       textAnchor={first ? 'start' : last ? 'end' : 'middle'}
       verticalAnchor="start"
       className="recharts-cartesian-axis-tick-value"
-      fill="#8a977f"
+      fill="var(--muted)"
+      fontSize={12}
     >
       {chartDayLabel(String(payload.value))}
     </Text>
@@ -79,6 +83,7 @@ export function RecordList({
   loading = false,
   highlightedId,
   onOpenReport,
+  onAdd,
   onShowAll,
   zone = Intl.DateTimeFormat().resolvedOptions().timeZone,
 }: {
@@ -93,6 +98,7 @@ export function RecordList({
   zone?: string;
   loading?: boolean;
   highlightedId?: string | null;
+  onAdd: () => void;
   onShowAll?: () => void;
   onOpenReport?: (id: string) => void;
 }) {
@@ -101,22 +107,15 @@ export function RecordList({
   useEffect(() => {
     setSelectedUnit('');
   }, [marker]);
-  if (loading)
-    return (
-      <p
-        className="[padding:25px] text-[#929d87] text-[length:var(--type-label)]"
-        role="status"
-      >
-        Loading your records…
-      </p>
-    );
+  if (loading) return <PageLoader inline label="Loading your records" />;
   const filtered = rows.filter((record) => {
     if (kind === 'labs' && marker && record.marker !== marker) return false;
     if (!dateRange) return true;
     const day = dateKey(record.measuredAt, zone);
     return day >= dateRange.from && day <= dateRange.to;
   });
-  const chartRows = kind === 'logs' || (kind === 'labs' && !marker) ? [] : filtered;
+  const chartRows =
+    view === 'history' || kind === 'logs' || (kind === 'labs' && !marker) ? [] : filtered;
   const units = [...new Set(chartRows.map((r) => r.unit ?? ''))];
   const unit = units.includes(selectedUnit) ? selectedUnit : units[0];
   const unitRows = chartRows.filter((r) => kind !== 'labs' || (r.unit ?? '') === unit);
@@ -134,6 +133,14 @@ export function RecordList({
     recordedChart.length && dateRange && dateRangeLength(dateRange) <= 90
       ? fillDailyChart(recordedChart, dateRange.from, dateRange.to)
       : recordedChart;
+  const chartUnit =
+    kind === 'fluids'
+      ? 'mL'
+      : kind === 'urine'
+        ? 'events'
+        : kind === 'blood-pressure'
+          ? 'mmHg'
+          : unit;
   const chartTicks = chart.length
     ? [
         ...new Set([
@@ -146,12 +153,7 @@ export function RecordList({
   return (
     <>
       {kind === 'labs' && units.length > 1 && (
-        <div
-          className={`
-  flex items-center justify-between text-[length:var(--type-label)] text-[#8c9683] mb-[15px]
-  [&_input]:w-[155px] [&_input]:[margin:0]
-`}
-        >
+        <div className="record-unit">
           Chart unit
           <SearchSelect
             label="Chart unit"
@@ -165,7 +167,7 @@ export function RecordList({
         </div>
       )}
       {kind === 'labs' && specimens.length > 1 && (
-        <div className="block mb-[15px]">
+        <div className="record-unit">
           Chart specimen
           <SearchSelect
             label="Chart specimen"
@@ -179,7 +181,7 @@ export function RecordList({
         </div>
       )}
       {view !== 'history' && chart.length > 0 && (
-        <div className="[padding:20px_0] [&_>_span]:text-[length:var(--type-label)] [&_>_span]:text-[#8a977f]">
+        <div className="record-figure">
           <span>
             {kind === 'labs'
               ? `${marker} · ${unit || 'no unit'}${specimen ? ' · ' + specimen : ''}`
@@ -188,7 +190,7 @@ export function RecordList({
             {kind === 'urine'
               ? 'Daily frequency (recorded events)'
               : kind === 'fluids'
-                ? 'Daily recorded total (ml)'
+                ? 'Daily recorded total (mL)'
                 : 'Latest reading each day'}
           </span>
           <div className="stitch-record-summary">
@@ -213,14 +215,30 @@ export function RecordList({
                     : `${unit || 'no unit'} · latest recorded`}
             </span>
           </div>
-          <ResponsiveContainer width="100%" height={150}>
-            <ComposedChart data={chart}>
-              <defs>
-                <linearGradient id="sage" x1="0" x2="0" y1="0" y2="1">
-                  <stop offset="0%" stopColor="#7b9e89" stopOpacity={0.3} />
-                  <stop offset="100%" stopColor="#7b9e89" stopOpacity={0} />
-                </linearGradient>
-              </defs>
+          {kind === 'blood-pressure' && (
+            <div className="record-legend">
+              <span>Systolic</span>
+              <span>Diastolic</span>
+            </div>
+          )}
+          <ResponsiveContainer width="100%" height={200}>
+            <ComposedChart
+              data={chart}
+              margin={{ top: 10, right: 8, bottom: 0, left: 0 }}
+            >
+              <CartesianGrid
+                vertical={false}
+                stroke="var(--outline)"
+                strokeDasharray="3 4"
+              />
+              <YAxis
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 11, fill: 'var(--muted)' }}
+                width="auto"
+                tickCount={5}
+                allowDecimals={kind === 'labs'}
+              />
               <XAxis
                 dataKey="day"
                 ticks={chartTicks}
@@ -229,17 +247,51 @@ export function RecordList({
                 axisLine={false}
                 tickLine={false}
               />
-              <Tooltip />
+              <Tooltip
+                contentStyle={{
+                  borderRadius: 12,
+                  borderColor: 'var(--outline)',
+                  fontSize: 13,
+                }}
+                cursor={{ fill: '#00000006' }}
+                labelFormatter={(day) => chartDayLabel(String(day))}
+                formatter={(reading, name) => [
+                  String(reading) + (chartUnit ? ' ' + chartUnit : ''),
+                  name === 'value' ? marker || labels[kind] : name,
+                ]}
+              />
               {kind === 'fluids' || kind === 'urine' ? (
                 <Bar
                   dataKey="value"
+                  isAnimationActive={false}
                   fill="#171717"
                   maxBarSize={32}
                   radius={[6, 6, 0, 0]}
                 />
+              ) : kind === 'blood-pressure' ? (
+                <>
+                  <Line
+                    dataKey="systolic"
+                    isAnimationActive={false}
+                    name="Systolic"
+                    stroke="#171717"
+                    strokeWidth={2}
+                    dot={{ r: 3 }}
+                  />
+                  <Line
+                    dataKey="diastolic"
+                    isAnimationActive={false}
+                    name="Diastolic"
+                    stroke="#737373"
+                    strokeWidth={2}
+                    strokeDasharray="5 4"
+                    dot={{ r: 3, strokeDasharray: 'none' }}
+                  />
+                </>
               ) : (
                 <Area
                   type="linear"
+                  isAnimationActive={false}
                   dot={{ r: 3 }}
                   connectNulls={false}
                   dataKey="value"
@@ -255,49 +307,58 @@ export function RecordList({
       {view !== 'analytics' && filtered.length ? (
         filtered.map((r) => (
           <div
-            className={`
-  flex items-center gap-[9px] [padding:18px_0] [border-bottom:1px_solid_#e5e9de]
-  [&_>_div]:flex [&_>_div]:flex-col [&_>_div]:gap-[7px] [&_>_div]:flex-1
-  [&_b]:text-[length:var(--type-label)] [&_b]:font-[500] [&_strong]:text-[length:var(--type-subtitle)] [&_strong]:font-[500]
-  [&_span]:text-[length:var(--type-label)] [&_span]:text-[#939c89] [&_button]:[padding:10px]
-  [&_button]:text-[#8e9b83]
-`}
+            className="record-entry"
             key={r.id}
             id={'lab-record-' + r.id}
             data-highlighted={r.id === highlightedId}
           >
             <div>
-              <b>{r.description || r.marker || labels[kind]}</b>
-              <strong>{display(r)}</strong>
-              {kind === 'labs' && r.specimenType && <span>{r.specimenType}</span>}
-              {kind === 'logs' && r.location && <span>Location: {r.location}</span>}
-              {kind === 'logs' && r.duration && <span>Duration: {r.duration}</span>}
-              {kind === 'logs' && r.notes && <span>Note: {r.notes}</span>}
-              {r.sourceType?.startsWith('report') && (
-                <span>
-                  Imported from a user-reviewed report
-                  {r.sourceType === 'report_edited' ? ' · edited afterward' : ''}
-                  {!r.reportId ? ' · original deleted' : ''}
-                </span>
+              {r.checkIn ? (
+                <MoodLogSummary record={r} zone={zone} />
+              ) : (
+                <>
+                  {kind !== 'logs' && <b>{r.marker || labels[kind]}</b>}
+                  <strong>{display(r)}</strong>
+                  {kind === 'logs' && r.intensity != null && (
+                    <span>Intensity {r.intensity}/10</span>
+                  )}
+                  {kind === 'labs' && r.specimenType && <span>{r.specimenType}</span>}
+                  {kind === 'logs' && r.location && <span>Location: {r.location}</span>}
+                  {kind === 'logs' && r.duration && <span>Duration: {r.duration}</span>}
+                  {kind === 'logs' && r.notes && <span>Note: {r.notes}</span>}
+                  {r.sourceType?.startsWith('report') && (
+                    <span>
+                      Imported from a user-reviewed report
+                      {r.sourceType === 'report_edited' ? ' · edited afterward' : ''}
+                      {!r.reportId ? ' · original deleted' : ''}
+                    </span>
+                  )}
+                  {r.reportId && onOpenReport && (
+                    <button
+                      className="record-source"
+                      onClick={() => onOpenReport(r.reportId!)}
+                    >
+                      View source report
+                    </button>
+                  )}
+                  <span>
+                    {new Date(r.measuredAt).toLocaleDateString(undefined, {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric',
+                      timeZone: zone,
+                    })}{' '}
+                    · {time(r.measuredAt, zone)}
+                  </span>
+                </>
               )}
-              {r.reportId && onOpenReport && (
-                <button
-                  className="cursor-pointer text-left text-[length:var(--type-label)] text-[#627f58] underline"
-                  onClick={() => onOpenReport(r.reportId!)}
-                >
-                  View source report
-                </button>
-              )}
-              <span>
-                {new Date(r.measuredAt).toLocaleDateString()} · {time(r.measuredAt)}
-              </span>
             </div>
             <button
               className={`
   cursor-pointer touch-manipulation outline-offset-4 disabled:opacity-[0.45]
   disabled:cursor-wait
 `}
-              aria-label="Edit entry"
+              aria-label={kind === 'logs' ? 'Edit log' : 'Edit entry'}
               onClick={() => edit(r)}
             >
               <Pencil size={16} />
@@ -307,7 +368,7 @@ export function RecordList({
   cursor-pointer touch-manipulation outline-offset-4 disabled:opacity-[0.45]
   disabled:cursor-wait
 `}
-              aria-label="Delete entry"
+              aria-label={kind === 'logs' ? 'Delete log' : 'Delete entry'}
               onClick={() => void remove(r)}
             >
               <Trash2 size={16} />
@@ -315,52 +376,37 @@ export function RecordList({
           </div>
         ))
       ) : !filtered.length || (view === 'analytics' && !chart.length) ? (
-        <div
-          className={`
-  text-center [padding:28px_8px] text-[#92a184] [&_>_svg]:[margin:auto_auto_10px]
-  [&_p]:text-[length:var(--type-label)] [&_p]:text-[#7e8977] [&_p]:leading-[1.8] [&_span]:block
-  [&_span]:text-[length:var(--type-label)] [&_span]:mt-[3px] [&_span]:text-[#a0a794] [&_h3]:text-[length:var(--type-label)]
-  [&_h3]:[margin:10px_0]
-`}
-        >
-          <Activity size={28} />
+        <div className="record-empty">
+          <Activity size={26} aria-hidden="true" />
           <h3>
-            {rows.length
-              ? 'No entries match these filters.'
-              : kind === 'logs'
-                ? 'Your health log is ready when you need it.'
-                : 'Your story starts with one entry.'}
+            {kind === 'logs'
+              ? rows.length
+                ? 'No logs in this period'
+                : 'No logs yet'
+              : rows.length
+                ? 'No matching entries'
+                : 'No entries yet'}
           </h3>
           {rows.length ? (
             <>
-              {onShowAll && (
-                <button
-                  className="mt-[12px] cursor-pointer rounded-[8px] border border-[#dce5d5] px-[12px] py-[9px] text-[length:var(--type-label)] text-[#607756]"
-                  onClick={onShowAll}
-                >
-                  Show all dates
-                </button>
-              )}
+              {onShowAll && <button onClick={onShowAll}>Show all dates</button>}
               {kind === 'labs' && marker && (
-                <button
-                  className="mt-[12px] ml-[8px] cursor-pointer rounded-[8px] border border-[#dce5d5] px-[12px] py-[9px] text-[length:var(--type-label)] text-[#607756]"
-                  onClick={() => {
-                    onMarkerChange('');
-                    setSelectedUnit('');
-                  }}
-                >
-                  Show all biomarkers
-                </button>
+                <button onClick={() => onMarkerChange('')}>Show all biomarkers</button>
               )}
             </>
           ) : (
-            <p>
-              {kind === 'labs'
-                ? 'Add a result here, or review a report in Lab reports.'
-                : kind === 'logs'
-                  ? 'Add an entry whenever you want to remember a health event.'
-                  : 'No records in this period. Add a measurement whenever you’re ready.'}
-            </p>
+            <>
+              <p>
+                {kind === 'labs'
+                  ? 'Add a lab result or upload a report in Documents.'
+                  : kind === 'logs'
+                    ? 'Log your mood or describe how you feel.'
+                    : 'Your measurements will appear here as you log them.'}
+              </p>
+              <button onClick={onAdd}>
+                <Plus size={16} /> {kind === 'logs' ? 'Add your first log' : 'Add entry'}
+              </button>
+            </>
           )}
         </div>
       ) : null}

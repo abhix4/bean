@@ -1,3 +1,4 @@
+import { PageLoader } from '../ui/PageLoader';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FirebaseError } from 'firebase/app';
 import {
@@ -87,24 +88,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
     });
     return unsubscribe;
   }, []);
-  if (!ready)
-    return (
-      <div
-        data-testid="mobile-app"
-        className={`
-  kidney-app kidney-auth max-w-[430px] [margin:auto] relative overflow-x-clip w-full
-`}
-      >
-        <p>Opening your space…</p>
-      </div>
-    );
+  if (!ready) return <PageLoader label="Opening your space" />;
   if (user || demo) return <div key={user?.uid ?? 'demo'}>{children}</div>;
   return (
     <div
       data-testid="mobile-app"
-      className={`
-  kidney-app kidney-auth max-w-[430px] [margin:auto] relative overflow-x-clip w-full
-`}
+      className="kidney-app kidney-auth relative mx-auto w-full overflow-x-clip"
     >
       <div className="stitch-auth-identity">
         <WelcomeIllustration />

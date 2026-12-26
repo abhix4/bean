@@ -26,7 +26,7 @@ label + .search-picker {
   min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--outline) !important;
-  border-radius: 10px !important;
+  border-radius: 22px !important;
   background: var(--surface-white) !important;
 }
 

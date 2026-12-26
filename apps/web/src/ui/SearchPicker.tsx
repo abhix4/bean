@@ -173,6 +173,7 @@ export function SearchPicker({
             className="search-picker-panel"
             onKeyDown={(event) => {
               if (event.key === 'Escape') {
+                event.preventDefault();
                 event.stopPropagation();
                 close(true);
               }

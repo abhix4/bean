@@ -7,7 +7,7 @@ import {
   index,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
-import type { Profile } from '../../../../packages/shared/src';
+import type { CheckIn, Profile } from '../../../../packages/shared/src';
 export const users = sqliteTable('users', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
@@ -98,6 +98,7 @@ export const healthLogs = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     description: text('description').notNull(),
+    checkIn: text('check_in', { mode: 'json' }).$type<CheckIn>(),
     intensity: integer('intensity'),
     location: text('location'),
     duration: text('duration'),

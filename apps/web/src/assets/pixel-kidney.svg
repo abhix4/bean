@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 40" shape-rendering="crispEdges">
+  <defs>
+    <g id="body">
+      <!-- Block outline, shadow, and raised pink surface. -->
+      <path fill="#563844" d="M12 4H20V5H23V6H25V8H27V11H28V14H29V21H28V24H27V26H25V28H23V29H20V30H12V29H9V28H7V26H6V22H7V20H9V19H11V18H12V15H11V14H9V13H7V11H6V8H7V6H9V5H12Z"/>
+      <path fill="#db7c8b" d="M12 5H20V6H23V7H25V9H26V11H27V14H28V21H27V24H26V26H24V27H23V28H20V29H12V28H9V27H8V26H7V22H8V21H9V20H11V19H12V18H13V15H12V14H11V13H9V12H8V11H7V8H8V7H9V6H12Z"/>
+      <path fill="#ffafa9" d="M12 5H20V6H22V7H24V9H25V12H26V21H25V23H24V25H22V26H19V27H11V26H9V25H8V22H9V21H11V20H12V19H13V18H14V15H13V13H11V12H9V11H8V8H9V7H10V6H12Z"/>
+      <path fill="#ffc5bd" d="M12 5H20V6H22V7H23V8H24V11H22V10H19V11H15V12H11V11H9V8H10V7H12ZM10 22H12V21H14V23H12V24H10Z"/>
+      <path fill="#fff1da" d="M10 8H12V7H16V8H13V9H11V10H10ZM18 7H20V8H18Z"/>
+      <path fill="#fd7189" d="M13 18H16V20H13ZM24 18H27V20H24Z"/>
+      <path fill="#563844" d="M18 19H19V20H21V19H22V21H21V22H19V21H18Z"/>
+    </g>
+    <g id="bean" fill="#3d2939">
+      <use href="#body"/>
+      <path d="M15 14H18V18H15ZM22 14H25V18H22Z"/>
+      <path fill="white" d="M15 14H16V15H15ZM22 14H23V15H22Z"/>
+    </g>
+    <path id="spark" fill="#d77f8a" d="M31 4h1v2h2v1h-2v2h-1V7h-2V6h2Z"/>
+    <path id="glint" fill="#d77f8a" d="M3 14h1v1h1v1H4v1H3v-1H2v-1h1Z"/>
+    <path id="dots" fill="#b497a0" d="M12 35h2v2h-2zM17 35h2v2h-2zM22 35h2v2h-2z"/>
+    <path id="active" fill="#573844" d="M12 34h2v2h-2z"/>
+  </defs>
+  <!-- Eight 36 × 40 frames. The first doubles as the still image. -->
+  <g>
+    <use href="#bean"/>
+    <use href="#glint"/>
+    <use href="#dots"/>
+  </g>
+  <g transform="translate(36)">
+    <use href="#bean" y="-1"/>
+    <use href="#glint" opacity=".5"/>
+    <use href="#dots"/>
+    <use href="#active"/>
+  </g>
+  <g transform="translate(72)">
+    <use href="#bean" y="-2"/>
+    <use href="#spark" opacity=".5"/>
+    <use href="#dots"/>
+    <use href="#active"/>
+  </g>
+  <g transform="translate(108)">
+    <use href="#bean" y="-3"/>
+    <use href="#spark"/>
+    <use href="#dots"/>
+    <use href="#active" x="5"/>
+  </g>
+  <g transform="translate(144)">
+    <use href="#bean" y="-2"/>
+    <use href="#spark" opacity=".5"/>
+    <use href="#dots"/>
+    <use href="#active" x="5"/>
+  </g>
+  <g transform="translate(180)">
+    <use href="#bean"/>
+    <use href="#dots"/>
+    <use href="#active" x="10"/>
+  </g>
+  <g transform="translate(216)">
+    <use href="#body" y="1"/>
+    <path fill="#3d2939" d="M15 17h3v1h-3zM22 17h3v1h-3z"/>
+    <use href="#dots"/>
+    <use href="#active" x="10"/>
+  </g>
+  <g transform="translate(252)">
+    <use href="#bean"/>
+    <use href="#glint" opacity=".5"/>
+    <use href="#dots"/>
+  </g>
+</svg>

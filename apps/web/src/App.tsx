@@ -8,6 +8,7 @@ import {
   type Profile,
 } from '../../../packages/shared/src';
 import { auth, conversationStorageKey, geminiConsentStorageKey } from './auth/firebase';
+import { LogEntryDialog } from './features/logs/LogEntryDialog';
 import { HomeScreen } from './features/home/HomeScreen';
 import { profileDefaults } from './features/profile/defaults';
 import type { Period } from './features/records/PeriodFilter';
@@ -20,10 +21,11 @@ import { api, allRecords } from './features/records/client';
 import { LogModal } from './features/records/LogModal';
 import { AskBeanPage } from './pages/AskBeanPage';
 import { LogsPage } from './pages/LogsPage';
-import { DocumentsPage, MedicinesPage, ReportsPage } from './pages/MedicalPages';
+import { DocumentsTab, MedicinesPage, ReportsPage } from './pages/MedicalPages';
 import { ProfilePage } from './pages/ProfilePage';
-import { RecordsPage } from './pages/RecordsPage';
+import { RecordsPage, type MeasurementView } from './pages/RecordsPage';
 import { paths, usePageLocation } from './pages/navigation';
+import { PageLoader } from './ui/PageLoader';
 import { MainNavigation } from './ui/MainNavigation';
 
 const userProfileDefaults = (saved: Partial<Profile> | null = null) =>
@@ -34,7 +36,7 @@ const userProfileDefaults = (saved: Partial<Profile> | null = null) =>
   );
 
 export function App() {
-  const { path, search, navigate } = usePageLocation();
+  const { path, search, navigate, goBack } = usePageLocation();
   const screen =
     path === paths.logs
       ? 'logs'
@@ -47,9 +49,9 @@ export function App() {
             : path === paths.profile
               ? 'profile'
               : 'home';
-  const [recordView, setRecordView] = useState<'analytics' | 'history'>('analytics');
+  const [measurementView, setMeasurementView] = useState<MeasurementView>('analytics');
   const [labMarker, setLabMarker] = useState('');
-  const [highlightedLab, setHighlightedLab] = useState<string | null>(null);
+  const [highlightedRecord, setHighlightedRecord] = useState<string | null>(null);
   const [profile, setProfile] = useState<Profile>(() => userProfileDefaults()),
     [rows, setRows] = useState<Record<Kind, HealthRecord[]>>({
       fluids: [],
@@ -58,6 +60,7 @@ export function App() {
       labs: [],
       logs: [],
     }),
+    [opening, setOpening] = useState(true),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(''),
     [modal, setModal] = useState<Kind | null>(null),
@@ -69,11 +72,11 @@ export function App() {
     [toast, setToast] = useState('');
 
   useEffect(() => {
-    if (highlightedLab && path === paths.records)
+    if (highlightedRecord && (path === paths.records || path === paths.logs))
       document
-        .getElementById('lab-record-' + highlightedLab)
+        .getElementById('lab-record-' + highlightedRecord)
         ?.scrollIntoView({ block: 'center' });
-  }, [highlightedLab, path, loading]);
+  }, [highlightedRecord, path, loading]);
 
   useEffect(() => {
     setModal(null);
@@ -101,7 +104,7 @@ export function App() {
     }
   }
   useEffect(() => {
-    void refresh();
+    void refresh().finally(() => setOpening(false));
   }, []);
   useEffect(() => {
     if (toast) {
@@ -112,6 +115,24 @@ export function App() {
   function open(k: Kind, r?: HealthRecord) {
     setEdit(r || null);
     setModal(k);
+  }
+  async function saveEntry(data: unknown, key: string) {
+    if (!modal) return;
+    await api(modal + (edit ? '/' + edit.id : ''), {
+      method: edit ? 'PATCH' : 'POST',
+      headers: { 'Idempotency-Key': key },
+      body: JSON.stringify(data),
+    });
+    setToast(
+      modal === 'logs'
+        ? edit
+          ? 'Log updated'
+          : 'Log saved'
+        : edit
+          ? 'Entry updated'
+          : 'A little moment, recorded',
+    );
+    void refresh();
   }
   function showReport(id: string | null) {
     navigate(
@@ -124,14 +145,14 @@ export function App() {
     if (
       !confirm(
         logs
-          ? 'Delete this log entry? This cannot be undone.'
+          ? 'Delete this log? This cannot be undone.'
           : 'Delete this entry? This cannot be undone.',
       )
     )
       return;
     try {
       await api(kind + '/' + record.id, { method: 'DELETE' });
-      setToast(logs ? 'Log entry deleted' : 'Entry deleted');
+      setToast(logs ? 'Log deleted' : 'Entry deleted');
       void refresh();
     } catch (error) {
       setError((error as Error).message);
@@ -145,37 +166,61 @@ export function App() {
     onOpenLabs: showReport,
   };
   const backToRecords = () => navigate(paths.records);
+  function showHistory(kind: Kind, id?: string, date?: string | null, marker = '') {
+    setHighlightedRecord(id ?? null);
+    if (kind === 'logs') {
+      if (date && logPeriod !== 'All') {
+        const { from, to } = recordDateRange(logPeriod, profile.timezone);
+        const day = dateKey(date, profile.timezone);
+        if (day < from || day > to) setLogPeriod('All');
+      }
+      navigate(paths.logs);
+      return;
+    }
+    if (date) {
+      const day = date.length === 10 ? date : dateKey(date, profile.timezone);
+      const range =
+        period === 'Custom' ? customRange : recordDateRange(period, profile.timezone);
+      if (!range?.from || !range.to || day < range.from || day > range.to) {
+        setCustomRange({ from: day, to: day });
+        setPeriod('Custom');
+      }
+    }
+    setCategory(kind);
+    if (kind === 'labs') setLabMarker(marker);
+    setMeasurementView('history');
+    backToRecords();
+  }
+  if (opening) return <PageLoader label="Loading Bean" />;
   return (
-    <div
-      data-testid="mobile-app"
-      data-screen={screen}
-      className={`
-  kidney-app max-w-[430px] min-h-[100dvh] [margin:auto] bg-[#fafbf7] relative
-  overflow-x-clip shadow-[0_0_70px_#34473709] w-full
-`}
-    >
-      <main className="kidney-main [padding:9px_24px_110px] max-[360px]:px-[18px]">
+    <div data-testid="mobile-app" data-screen={screen} className="kidney-app">
+      <div key={path} className="page-transition" aria-hidden="true" />
+      <main className="kidney-main">
         {screen === 'home' && (
           <HomeScreen
             profile={profile}
             rows={rows}
             loading={loading}
             onLog={open}
+            onOpenLogs={() => showHistory('logs')}
             onBean={medicalProps.onAskBean}
             onMedicines={() => navigate(paths.medicines)}
+            onHistory={(record) =>
+              showHistory(
+                record?.kind ?? category,
+                record?.id,
+                record?.measuredAt,
+                record?.marker,
+              )
+            }
             onRecords={(kind, marker) => {
-              if (kind === 'logs') {
-                navigate(paths.logs);
-                return;
-              }
-              if (kind) setCategory(kind);
+              setHighlightedRecord(null);
+              setMeasurementView('analytics');
+              setCategory(kind);
               if (kind === 'labs') setLabMarker(marker ?? '');
               backToRecords();
             }}
           />
-        )}
-        {screen === 'records' && path === paths.documents && (
-          <DocumentsPage {...medicalProps} onBack={backToRecords} />
         )}
         {screen === 'records' && path === paths.reports && (
           <ReportsPage
@@ -185,27 +230,11 @@ export function App() {
             onBack={backToRecords}
             onLabRecord={(id, reportDate) => {
               const record = rows.labs.find((row) => row.id === id);
-              const date = record?.measuredAt ?? reportDate;
-              if (date) {
-                const day = date.length === 10 ? date : dateKey(date, profile.timezone);
-                const range =
-                  period === 'Custom'
-                    ? customRange
-                    : recordDateRange(period, profile.timezone);
-                if (!range?.from || !range.to || day < range.from || day > range.to) {
-                  setCustomRange({ from: day, to: day });
-                  setPeriod('Custom');
-                }
-              }
-              setCategory('labs');
-              setLabMarker('');
-              setHighlightedLab(id);
-              setRecordView('history');
-              backToRecords();
+              showHistory('labs', id, record?.measuredAt ?? reportDate);
             }}
           />
         )}
-        {path === paths.records && (
+        {(path === paths.records || path === paths.documents) && (
           <RecordsPage
             rows={rows}
             loading={loading}
@@ -216,21 +245,32 @@ export function App() {
             setPeriod={setPeriod}
             customRange={customRange}
             setCustomRange={setCustomRange}
-            recordView={recordView}
-            setRecordView={setRecordView}
+            recordView={path === paths.documents ? 'documents' : measurementView}
+            setRecordView={(view) => {
+              if (view === 'documents') {
+                navigate(paths.documents);
+                return;
+              }
+              setMeasurementView(view);
+              if (path === paths.documents) backToRecords();
+            }}
+            documents={<DocumentsTab {...medicalProps} />}
             labMarker={labMarker}
             trackedLabMarkers={profile.dailyLabMarkers}
             setLabMarker={setLabMarker}
-            highlightedLab={highlightedLab}
+            highlightedRecord={highlightedRecord}
             onLog={open}
-            onOpenLogs={() => navigate(paths.logs)}
+            onOpenLogs={() => showHistory('logs')}
             onOpenReport={showReport}
             onRemove={(record) => remove(category, record)}
           />
         )}
         {screen === 'logs' && (
           <LogsPage
+            key={highlightedRecord}
+            onBack={() => goBack(paths.records)}
             rows={rows.logs}
+            highlightedRecord={highlightedRecord}
             loading={loading}
             timezone={profile.timezone}
             logPeriod={logPeriod}
@@ -253,7 +293,6 @@ export function App() {
             rows={rows}
             loading={loading}
             error={error}
-            onDocuments={() => navigate(paths.documents)}
             onSave={async (next) => {
               const saved = await api<Profile>('profile', {
                 method: 'PATCH',
@@ -281,14 +320,7 @@ export function App() {
           />
         )}
         {error && (
-          <div
-            className={`
-  [padding:14px] bg-[#f9eae3] text-[#a26e55] text-[length:var(--type-label)] rounded-[10px]
-  [margin:15px_0] leading-[1.6] [&_button]:block
-  [&_button]:[text-decoration:underline] [&_button]:mt-[8px]
-`}
-            role="alert"
-          >
+          <div className="app-error" role="alert">
             {error}
             <button
               className={`
@@ -311,38 +343,39 @@ export function App() {
         path={path}
         onNavigate={(href) => {
           setError('');
+          setHighlightedRecord(null);
           navigate(href);
         }}
       />
       {toast && (
-        <div
-          className={`
-  fixed bottom-[95px] left-[50%] [transform:translateX(-50%)] w-[max-content]
-  max-w-[90%] flex items-center gap-[10px] [padding:14px_20px] bg-[#3f5d3e]
-  text-white rounded-[12px] shadow-[0_6px_24px_#0002] text-[length:var(--type-label)] z-[60]
-`}
-        >
+        <div className="app-toast" role="status">
           <Check size={17} />
           {toast}
         </div>
       )}
-      {modal && (
-        <LogModal
-          key={edit?.id ?? 'new'}
-          onKindChange={setModal}
-          kind={modal}
+      {modal === 'logs' ? (
+        <LogEntryDialog
           record={edit}
+          rows={rows.logs}
+          zone={profile.timezone}
           close={() => setModal(null)}
-          save={async (data, key) => {
-            await api(modal + (edit ? '/' + edit.id : ''), {
-              method: edit ? 'PATCH' : 'POST',
-              headers: { 'Idempotency-Key': key },
-              body: JSON.stringify(data),
-            });
-            setToast(edit ? 'Entry updated' : 'A little moment, recorded');
-            void refresh();
+          save={saveEntry}
+          onView={(record) => {
+            setModal(null);
+            showHistory('logs', record.id, record.measuredAt);
           }}
         />
+      ) : (
+        modal && (
+          <LogModal
+            key={edit?.id ?? 'new'}
+            onKindChange={setModal}
+            kind={modal}
+            record={edit}
+            close={() => setModal(null)}
+            save={saveEntry}
+          />
+        )
       )}
     </div>
   );

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
-  Activity,
+  type LucideIcon,
+  Pill,
   ArrowRight,
   ChevronRight,
   Droplet,
@@ -16,28 +17,116 @@ import {
   type HealthRecord,
   type Kind,
   type Profile,
+  type Mood,
 } from '../../../../../packages/shared/src';
 import { request } from '../medical/client';
+import { MoodLogSummary, MoodFace } from '../logs/MoodFace';
 import { BeanMascot } from '../../ui/BeanMascot';
+import './home.css';
 
 type Schedule = {
   id: string;
   medication: { originalMedicationName?: string };
   data: { times?: string[]; timezone?: string };
 };
+const entryIcons = {
+  fluids: Droplet,
+  urine: Wind,
+  'blood-pressure': Heart,
+  labs: FlaskConical,
+  logs: HeartPulse,
+};
 const quickActions = [
-  { kind: 'urine', label: 'Log urination', icon: Wind },
-  { kind: 'blood-pressure', label: 'Log blood pressure', icon: Heart },
-  { kind: 'labs', label: 'Add lab result', icon: FlaskConical },
-  { kind: 'logs', label: 'Log event', icon: HeartPulse },
+  { kind: 'urine', label: 'Log urination', short: 'Urine' },
+  { kind: 'blood-pressure', label: 'Log blood pressure', short: 'Blood pressure' },
+  { kind: 'labs', label: 'Add lab result', short: 'Lab result' },
+  { kind: 'logs', label: 'New log', short: 'New log' },
 ] as const;
+
+function DailyMarker({
+  icon: Icon,
+  mood,
+  title,
+  badge,
+  detail,
+  action,
+  onOpen,
+}: {
+  icon: LucideIcon;
+  mood?: Mood;
+  title: string;
+  badge?: ReactNode;
+  detail: string;
+  action?: string;
+  onOpen: () => void;
+}) {
+  return (
+    <button type="button" className="data-card" aria-label={action} onClick={onOpen}>
+      <span className="data-card-top">
+        <span className="data-icon">
+          {mood ? <MoodFace mood={mood} /> : <Icon size={19} aria-hidden="true" />}
+        </span>
+        {badge != null && <span className="data-badge">{badge}</span>}
+      </span>
+      <span className="data-card-copy">
+        {title}
+        <small>{detail}</small>
+      </span>
+    </button>
+  );
+}
+
+function FluidRing({
+  percentage,
+  logged,
+}: {
+  percentage: number | null;
+  logged: boolean;
+}) {
+  if (percentage === null) {
+    return (
+      <div className="fluid-ring">
+        <Droplet size={32} aria-hidden="true" />
+      </div>
+    );
+  }
+  const progress = Math.min(percentage, 100);
+  return (
+    <div
+      className="fluid-ring"
+      role="progressbar"
+      aria-label="Fluid intake compared with saved target"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={progress}
+      aria-valuetext={logged ? percentage + '% of saved target' : 'No entries today'}
+    >
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="47" />
+        {progress > 0 && (
+          <circle
+            cx="50"
+            cy="50"
+            r="47"
+            pathLength={100}
+            strokeDasharray="100"
+            strokeDashoffset={100 - progress}
+          />
+        )}
+      </svg>
+      <span>{logged ? percentage + '%' : '—'}</span>
+    </div>
+  );
+}
 
 export function HomeScreen({
   profile,
   rows,
   loading,
   onLog,
+  onOpenLogs,
   onRecords,
+  onHistory,
   onMedicines,
   onBean,
 }: {
@@ -45,25 +134,36 @@ export function HomeScreen({
   rows: Record<Kind, HealthRecord[]>;
   loading: boolean;
   onLog: (kind: Kind) => void;
-  onRecords: (kind?: Kind, marker?: string) => void;
+  onOpenLogs: () => void;
+  onRecords: (kind: Kind, marker?: string) => void;
+  onHistory: (record?: HealthRecord & { kind: Kind }) => void;
   onMedicines: () => void;
   onBean: () => void;
 }) {
-  const today = dateKey(new Date().toISOString(), profile.timezone);
+  const now = new Date();
+  const today = dateKey(now.toISOString(), profile.timezone);
   const daily = (kind: Kind) =>
     rows[kind].filter((r) => dateKey(r.measuredAt, profile.timezone) === today);
   const fluids = daily('fluids'),
     urine = daily('urine'),
-    logs = daily('logs');
+    latestLog = daily('logs')[0];
   const water = fluids.reduce((sum, r) => sum + (r.amountMl || 0), 0);
   const target = profile.prescribedFluidTargetMl;
   const percentage = target ? Math.round((water / target) * 100) : null;
   const bp = rows['blood-pressure'][0];
-  const lab = rows.labs.find((r) => r.marker === 'Creatinine') || rows.labs[0];
-  const labCards = profile.dailyLabMarkers?.map((marker) => ({
-    marker,
-    reading: rows.labs.find((row) => row.marker?.toLowerCase() === marker.toLowerCase()),
-  }));
+  const defaultLab =
+    profile.dailyLabMarkers === null
+      ? rows.labs.find((r) => r.marker === 'Creatinine') || rows.labs[0]
+      : undefined;
+  const labCards =
+    profile.dailyLabMarkers !== null
+      ? profile.dailyLabMarkers.map((marker) => ({
+          marker,
+          reading: rows.labs.find(
+            (row) => row.marker?.toLowerCase() === marker.toLowerCase(),
+          ),
+        }))
+      : [{ marker: defaultLab?.marker, reading: defaultLab }];
   const knownOutput = urine.filter((r) => r.volumeMl != null);
   const recent = kinds
     .flatMap((kind) => rows[kind].map((row) => ({ ...row, kind })))
@@ -109,262 +209,246 @@ export function HomeScreen({
           : record.volumeMl != null
             ? record.volumeMl + ' mL · Urination'
             : 'Urination recorded');
+  const shortDate = (date: string) =>
+    new Date(date).toLocaleDateString([], {
+      month: 'short',
+      day: 'numeric',
+      timeZone: profile.timezone,
+    });
+  const output = knownOutput.reduce((sum, r) => sum + (r.volumeMl ?? 0), 0);
+  const outputDetail =
+    knownOutput.length < urine.length
+      ? `${knownOutput.length} of ${urine.length} volumes logged`
+      : urine.length
+        ? urine.length + (urine.length === 1 ? ' entry today' : ' entries today')
+        : 'No entries today';
+
   return (
     <div className="stitch-home">
-      <header className="stitch-page-heading stitch-today-heading">
-        <div className="stitch-today-brand">
-          <span className="stitch-mascot-disc">
-            <BeanMascot size={30} />
-          </span>
-          <div>
-            <h1>Today</h1>
-            <p>
-              {new Date().toLocaleDateString('en-US', {
-                weekday: 'short',
-                month: 'short',
-                day: 'numeric',
-                timeZone: profile.timezone,
-              })}{' '}
-              · {profile.name.split(' ')[0]}
-            </p>
-          </div>
+      <header className="home-heading">
+        <span className="home-mascot">
+          <BeanMascot size={34} />
+        </span>
+        <div>
+          <h1>Today</h1>
+          <small>
+            {now.toLocaleDateString([], {
+              weekday: 'short',
+              month: 'short',
+              day: 'numeric',
+              timeZone: profile.timezone,
+            })}{' '}
+            · {profile.name.split(' ')[0]}
+          </small>
         </div>
-        <button
-          className="stitch-primary-pill"
-          aria-label="Log a measurement"
-          onClick={() => onLog('fluids')}
-        >
-          <Plus size={16} /> Log
+        <button aria-label="Log a measurement" onClick={() => onLog('fluids')}>
+          <Plus size={18} /> Log
         </button>
       </header>
       {loading && <p role="status">Gathering your day…</p>}
-      <section className="stitch-fluid-card" aria-labelledby="stitch-fluid-title">
-        <div className="stitch-fluid-top">
-          <div>
-            <h2 id="stitch-fluid-title">Fluid intake</h2>
-            <div className="stitch-fluid-value">
-              <strong>{fluids.length ? water.toLocaleString() : '—'}</strong>
-              <span>{target ? '/ ' + target.toLocaleString() + ' mL' : 'mL'}</span>
-            </div>
-            <p>
-              {target ? 'Saved target' : 'No daily target set'}
-              {fluids.length ? ' · Last ' + clock(fluids[0].measuredAt) : ''}
-            </p>
+      <section className="fluid-summary" aria-labelledby="fluid-title">
+        <div>
+          <h2 id="fluid-title">Fluid intake</h2>
+          <div className="fluid-value">
+            <strong>{fluids.length ? water.toLocaleString() : '—'}</strong>
+            <span>{target ? '/ ' + target.toLocaleString() + ' mL' : 'mL'}</span>
           </div>
-          <div
-            className="stitch-fluid-ring"
-            role={percentage === null ? undefined : 'progressbar'}
-            aria-label="Fluid intake compared with saved target"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percentage === null ? undefined : Math.min(percentage, 100)}
-            aria-valuetext={
-              percentage === null ? undefined : percentage + '% of saved target'
-            }
-          >
-            <svg viewBox="0 0 80 80" aria-hidden="true">
-              <circle cx="40" cy="40" r="32" />
-              <circle
-                className="stitch-ring-fill"
-                cx="40"
-                cy="40"
-                r="32"
-                strokeDasharray={201}
-                strokeDashoffset={201 - (Math.min(percentage || 0, 100) / 100) * 201}
-              />
-            </svg>
-            <span>
-              {percentage === null ? (
-                <Droplet size={22} />
-              ) : fluids.length ? (
-                percentage + '%'
-              ) : (
-                '—'
-              )}
-            </span>
-          </div>
-        </div>
-        <div className="stitch-fluid-footer">
-          <button className="stitch-secondary-pill" onClick={() => onLog('fluids')}>
-            <Droplet size={14} /> Log water
-          </button>
-          <span>
-            {fluids.length
-              ? fluids.length + ' recorded entries'
-              : 'Your first sip starts here'}
-          </span>
-        </div>
-      </section>
-      <section className="stitch-marker-grid" aria-label="Daily markers">
-        <button className="stitch-marker" onClick={() => onRecords('blood-pressure')}>
-          <span>
-            Blood pressure <Heart size={15} />
-          </span>
-          <strong>{bp ? bp.systolic + '/' + bp.diastolic : '—'}</strong>
           <small>
-            {bp
-              ? 'mmHg · ' +
-                new Date(bp.measuredAt).toLocaleDateString([], {
-                  month: 'short',
-                  day: 'numeric',
-                  timeZone: profile.timezone,
-                })
-              : 'No reading yet'}
+            {target ? 'Saved target' : 'No daily target set'}
+            {fluids.length ? ' · Last ' + clock(fluids[0].measuredAt) : ''}
           </small>
-        </button>
-        <button className="stitch-marker" onClick={() => onRecords('urine')}>
-          <span>
-            Urine <Wind size={16} />
-          </span>
-          <strong>
-            {knownOutput.length
-              ? knownOutput.reduce((sum, r) => sum + r.volumeMl!, 0).toLocaleString() +
-                ' mL'
-              : urine.length
-                ? urine.length + ' logs'
-                : '—'}
-          </strong>
+        </div>
+        <FluidRing percentage={percentage} logged={fluids.length > 0} />
+        <div className="fluid-actions">
+          <button onClick={() => onLog('fluids')}>
+            <Droplet size={17} /> Log water
+          </button>
           <small>
-            {urine.length
-              ? urine.length +
-                (urine.length === 1 ? ' entry today' : ' entries today') +
-                (knownOutput.length < urine.length ? ' · Some volumes unknown' : '')
+            {fluids.length
+              ? fluids.length + (fluids.length === 1 ? ' entry today' : ' entries today')
               : 'No entries today'}
           </small>
-        </button>
-        <button className="stitch-marker" onClick={() => onLog('logs')}>
-          <span>
-            Check-in <HeartPulse size={15} />
-          </span>
-          <strong className="stitch-checkin-value">
-            {logs.length ? 'Recorded' : 'How are you?'}
-          </strong>
-          <small>{logs[0]?.description || 'Keep a note of how you feel'}</small>
-        </button>
-        {labCards ? (
-          labCards.map(({ marker, reading }) => (
-            <button
-              key={marker}
-              type="button"
-              className="stitch-marker"
-              aria-label={`View ${marker} results`}
-              onClick={() => onRecords('labs', marker)}
-            >
-              <span>
-                {marker} <FlaskConical size={15} className="shrink-0" />
-              </span>
-              <strong>{reading?.value ?? '—'}</strong>
-              <small>
-                {reading
-                  ? [
-                      reading.unit || 'Unit not recorded',
-                      new Date(reading.measuredAt).toLocaleDateString([], {
-                        month: 'short',
-                        day: 'numeric',
-                        timeZone: profile.timezone,
-                      }),
-                    ].join(' · ')
-                  : 'No results saved yet'}
-              </small>
-            </button>
-          ))
-        ) : (
-          <button
-            className="stitch-marker"
-            aria-label="View lab results"
-            onClick={() => onRecords('labs')}
-          >
-            <span>
-              {lab?.marker || 'Lab results'} <FlaskConical size={15} />
-            </span>
-            <strong>{lab?.value ?? '—'}</strong>
-            <small>
-              {lab ? lab.unit || 'Unit not recorded' : 'No results saved yet'}
-            </small>
-          </button>
-        )}
+        </div>
       </section>
-      <button className="stitch-bean-note" onClick={onBean}>
-        <span className="stitch-mascot-disc">
-          <BeanMascot size={24} />
-        </span>
-        <span>Ask Bean about your records, or log a moment in your own words.</span>
-        <ChevronRight size={17} />
-      </button>
-      <section className="stitch-medicine-preview" aria-labelledby="home-medicine-title">
-        <header>
-          <h2 id="home-medicine-title">Medicines today</h2>
-          <button onClick={onMedicines}>
-            All <ChevronRight size={14} />
-          </button>
-        </header>
-        {scheduleState === 'loading' ? (
-          <p role="status">Loading saved dose times…</p>
-        ) : scheduleState === 'error' ? (
-          <p>
-            Schedule unavailable. <button onClick={onMedicines}>Open medicines</button>
-          </p>
-        ) : !schedule.length ? (
-          <p>
-            No dose times saved for today.{' '}
-            <button onClick={onMedicines}>View medicines</button>
-          </p>
-        ) : (
-          schedule.slice(0, 2).map((med) => (
-            <button className="stitch-home-medicine" key={med.id} onClick={onMedicines}>
-              <div>
-                <strong>{med.medication.originalMedicationName}</strong>
-                <small>{med.data.times?.join(' · ') || 'No time recorded'}</small>
-              </div>
-              <ChevronRight size={17} />
-            </button>
-          ))
-        )}
-      </section>
-      <div className="stitch-section-heading">
-        <h2>Quick log</h2>
-        <span>Choose what to record</span>
-      </div>
-      <div className="stitch-quick-log" role="group" aria-label="Quick log">
-        {quickActions.map(({ kind, label, icon: Icon }) => (
-          <button key={kind} onClick={() => onLog(kind)}>
-            <Icon size={18} />
-            <span>{label}</span>
-          </button>
+      <div className="data-grid" role="group" aria-label="Daily markers">
+        <DailyMarker
+          icon={Heart}
+          title="Blood pressure"
+          badge={
+            bp && (
+              <strong>
+                {bp.systolic}/{bp.diastolic}
+              </strong>
+            )
+          }
+          detail={bp ? 'mmHg · ' + shortDate(bp.measuredAt) : 'No reading yet'}
+          onOpen={() => onRecords('blood-pressure')}
+        />
+        <DailyMarker
+          icon={Wind}
+          title="Urine output"
+          badge={
+            knownOutput.length ? (
+              <>
+                <strong>{output.toLocaleString()}</strong> mL
+              </>
+            ) : undefined
+          }
+          detail={outputDetail}
+          onOpen={() => onRecords('urine')}
+        />
+        <DailyMarker
+          icon={HeartPulse}
+          title="Logs"
+          mood={latestLog?.checkIn?.mood}
+          badge={latestLog?.checkIn?.mood}
+          detail={
+            latestLog
+              ? latestLog.checkIn
+                ? latestLog.notes || clock(latestLog.measuredAt)
+                : latestLog.description || clock(latestLog.measuredAt)
+              : 'No logs today'
+          }
+          onOpen={onOpenLogs}
+        />
+        {labCards.map(({ marker, reading }) => (
+          <DailyMarker
+            key={marker ?? 'labs'}
+            icon={FlaskConical}
+            title={marker || 'Lab results'}
+            action={marker ? 'View ' + marker + ' results' : 'View lab results'}
+            badge={
+              reading && (
+                <>
+                  <strong>{reading.value}</strong> {reading.unit}
+                </>
+              )
+            }
+            detail={
+              reading
+                ? (reading.unit ? '' : 'No unit · ') + shortDate(reading.measuredAt)
+                : 'No results saved yet'
+            }
+            onOpen={() => onRecords('labs', marker)}
+          />
         ))}
       </div>
-      <div className="stitch-section-heading">
-        <h2>Recent logs</h2>
-        <button onClick={() => onRecords()}>
-          All records <ArrowRight size={14} />
-        </button>
-      </div>
-      {recent.length ? (
-        <div className="stitch-recent-list">
-          {recent.map((r) => (
-            <button key={r.kind + r.id} onClick={() => onRecords(r.kind)}>
-              <Activity size={17} />
-              <div>
-                <strong>{value(r)}</strong>
-                <small>
-                  {new Date(r.measuredAt).toLocaleDateString([], {
-                    month: 'short',
-                    day: 'numeric',
-                    timeZone: profile.timezone,
-                  })}{' '}
-                  · {clock(r.measuredAt)}
-                </small>
+      <div className="home-details">
+        <div className="home-extras">
+          <button className="stitch-bean-note" onClick={onBean}>
+            <BeanMascot size={44} />
+            <span>
+              <strong>Ask Bean</strong>
+              <small>Ask about your records or log in your own words.</small>
+            </span>
+            <ArrowRight size={18} />
+          </button>
+          <section
+            className="stitch-medicine-preview"
+            aria-labelledby="home-medicine-title"
+          >
+            <header>
+              <h2 id="home-medicine-title">Medicines today</h2>
+              <button onClick={onMedicines}>
+                View medicines <ArrowRight size={15} />
+              </button>
+            </header>
+            {scheduleState === 'loading' ? (
+              <p role="status">Loading saved dose times…</p>
+            ) : scheduleState === 'error' ? (
+              <p>Schedule unavailable. Open Medicines to try again.</p>
+            ) : !schedule.length ? (
+              <div className="home-row">
+                <span className="home-row-icon">
+                  <Pill size={18} />
+                </span>
+                <p>No dose times saved for today.</p>
               </div>
-              <ChevronRight size={16} />
+            ) : (
+              schedule.slice(0, 2).map((med) => (
+                <button className="home-row" key={med.id} onClick={onMedicines}>
+                  <span className="home-row-icon">
+                    <Pill size={18} />
+                  </span>
+                  <span>
+                    <strong>{med.medication.originalMedicationName}</strong>
+                    <small>{med.data.times?.join(' · ') || 'No time recorded'}</small>
+                  </span>
+                  <ChevronRight size={17} />
+                </button>
+              ))
+            )}
+          </section>
+        </div>
+        <div className="home-quick">
+          <header>
+            <h2>Quick log</h2>
+            <span>Choose what to record</span>
+          </header>
+          <div className="stitch-quick-log" role="group" aria-label="Quick log">
+            {quickActions.map(({ kind, label, short }) => {
+              const Icon = entryIcons[kind];
+              return (
+                <button key={kind} aria-label={label} onClick={() => onLog(kind)}>
+                  <Icon size={20} />
+                  <span>
+                    {kind === 'blood-pressure' ? (
+                      <>
+                        <span className="hidden min-[600px]:inline">{short}</span>
+                        <span className="min-[600px]:hidden">BP</span>
+                      </>
+                    ) : (
+                      short
+                    )}
+                  </span>
+                  <Plus size={16} />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="home-recent">
+          <header>
+            <h2>Recent records</h2>
+            <button onClick={() => onHistory()}>
+              All records <ArrowRight size={15} />
             </button>
-          ))}
+          </header>
+          {recent.length ? (
+            recent.map((r) => {
+              const Icon = entryIcons[r.kind];
+              return (
+                <button
+                  className="home-row"
+                  key={r.kind + r.id}
+                  onClick={() => onHistory(r)}
+                >
+                  {r.checkIn ? (
+                    <MoodLogSummary record={r} zone={profile.timezone} />
+                  ) : (
+                    <>
+                      <span className="home-row-icon">
+                        <Icon size={18} />
+                      </span>
+                      <span>
+                        <strong>{value(r)}</strong>
+                        <small>
+                          {shortDate(r.measuredAt)} · {clock(r.measuredAt)}
+                        </small>
+                      </span>
+                    </>
+                  )}
+                  <ChevronRight size={16} />
+                </button>
+              );
+            })
+          ) : (
+            <p>
+              {loading ? 'Loading entries…' : 'Your recent entries will appear here.'}
+            </p>
+          )}
         </div>
-      ) : (
-        <div className="stitch-home-empty">
-          <p>Your story starts with one entry.</p>
-          <small>Every log gives you a clearer picture.</small>
-        </div>
-      )}
+      </div>
     </div>
   );
 }

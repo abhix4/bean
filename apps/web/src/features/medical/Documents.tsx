@@ -1,6 +1,6 @@
 import { SearchSelect } from '../../ui/SearchPicker';
 import { useState } from 'react';
-import { FileText, Plus } from 'lucide-react';
+import { FileText, Plus, Search } from 'lucide-react';
 import {
   documentTypes,
   type DocumentType,
@@ -45,133 +45,130 @@ export function Documents({
     );
   return (
     <>
-      <div className="bean-medical-heading">
-        <span>
-          <FileText size={20} />
-        </span>
-        <div>
-          <h2>Documents</h2>
-          <p>Your reports, prescriptions &amp; notes.</p>
+      <div className="document-intro">
+        <div className="exact-upload-intro">
+          <FileText size={24} />
+          <div>
+            <h2>Upload lab report or prescription</h2>
+            <p>
+              PDF or photo (JPG, PNG). Extracted items stay as drafts until you approve
+              them.
+            </p>
+          </div>
         </div>
-      </div>
-      <div className="exact-upload-intro">
-        <FileText size={24} />
-        <div>
-          <h3>Upload lab report or prescription</h3>
-          <p>
-            PDF or photo (JPG, PNG). Extracted items stay as drafts until you approve
-            them.
-          </p>
-        </div>
-      </div>
-      <details className="bean-document-upload">
-        <summary>
-          <Plus size={16} />
-          Add document
-        </summary>
-        <form
-          className="bean-medical-card"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!file) return;
-            void action.run(async () => {
-              const form = new FormData();
-              form.set('file', file);
-              form.set('dataClass', synthetic ? 'synthetic' : 'real');
-              form.set('documentType', type);
-              if (password) form.set('password', password);
-              try {
-                const result = await request<{
-                  data: MedicalDocument;
-                  duplicate: boolean;
-                }>('documents', { method: 'POST', body: form });
-                setSelected(result.data.id);
-                setFile(null);
-              } finally {
-                setPassword('');
-              }
-            }, 'Document uploaded.');
-          }}
-        >
-          <h3>Choose a file</h3>
-          <p>Upload a PDF or photo. Your file stays private.</p>
-          <label>
-            Choose medical document
-            <input
-              type="file"
-              accept="application/pdf,image/jpeg,image/png"
-              required
-              disabled={action.busy}
-              onChange={(e) => {
-                setFile(e.target.files?.[0] ?? null);
-                setPassword('');
-              }}
-            />
-          </label>
-          <details>
-            <summary>Document options</summary>
-            <div>
-              Document type
-              <SearchSelect
-                label="Document type"
-                value={type}
-                onChange={(value) => setType(value as DocumentType)}
-                options={documentTypes.map((value) => ({
-                  value,
-                  label: documentLabel(value),
-                }))}
-              />
-            </div>
-            <details>
-              <summary>PDF opening password, if required</summary>
-              <label>
-                Opening password
-                <input
-                  type="password"
-                  autoComplete="off"
-                  maxLength={1024}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </label>
-              <p>
-                Used only to open an authorized document; never saved or sent to the AI
-                provider.
-              </p>
-            </details>
-          </details>
-          <label className="bean-medical-check">
-            <input
-              type="checkbox"
-              checked={synthetic}
-              onChange={(e) => setSynthetic(e.target.checked)}
-            />
-            This document contains synthetic data.
-          </label>
-          {!list.result?.config.realDataEnabled && (
-            <small>For this preview, use sample documents only.</small>
-          )}
-          <button
-            className="bean-medical-primary"
-            disabled={
-              action.busy || !file || (!synthetic && !list.result?.config.realDataEnabled)
-            }
-          >
+        <details className="bean-document-upload">
+          <summary>
             <Plus size={16} />
-            {action.busy ? 'Uploading…' : 'Upload document'}
-          </button>
-          {action.feedback}
-        </form>
-      </details>
+            Add document
+          </summary>
+          <form
+            className="bean-medical-card"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!file) return;
+              void action.run(async () => {
+                const form = new FormData();
+                form.set('file', file);
+                form.set('dataClass', synthetic ? 'synthetic' : 'real');
+                form.set('documentType', type);
+                if (password) form.set('password', password);
+                try {
+                  const result = await request<{
+                    data: MedicalDocument;
+                    duplicate: boolean;
+                  }>('documents', { method: 'POST', body: form });
+                  setSelected(result.data.id);
+                  setFile(null);
+                } finally {
+                  setPassword('');
+                }
+              }, 'Document uploaded.');
+            }}
+          >
+            <h3>Choose a file</h3>
+            <p>Upload a PDF or photo. Your file stays private.</p>
+            <label>
+              Choose medical document
+              <input
+                type="file"
+                accept="application/pdf,image/jpeg,image/png"
+                required
+                disabled={action.busy}
+                onChange={(e) => {
+                  setFile(e.target.files?.[0] ?? null);
+                  setPassword('');
+                }}
+              />
+            </label>
+            <details>
+              <summary>Document options</summary>
+              <div>
+                Document type
+                <SearchSelect
+                  label="Document type"
+                  value={type}
+                  onChange={(value) => setType(value as DocumentType)}
+                  options={documentTypes.map((value) => ({
+                    value,
+                    label: documentLabel(value),
+                  }))}
+                />
+              </div>
+              <details>
+                <summary>PDF opening password, if required</summary>
+                <label>
+                  Opening password
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    maxLength={1024}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </label>
+                <p>
+                  Used only to open an authorized document; never saved or sent to the AI
+                  provider.
+                </p>
+              </details>
+            </details>
+            <label className="bean-medical-check">
+              <input
+                type="checkbox"
+                checked={synthetic}
+                onChange={(e) => setSynthetic(e.target.checked)}
+              />
+              This document contains synthetic data.
+            </label>
+            {!list.result?.config.realDataEnabled && (
+              <small>For this preview, use sample documents only.</small>
+            )}
+            <button
+              className="bean-medical-primary"
+              disabled={
+                action.busy ||
+                !file ||
+                (!synthetic && !list.result?.config.realDataEnabled)
+              }
+            >
+              <Plus size={16} />
+              {action.busy ? 'Uploading…' : 'Upload document'}
+            </button>
+            {action.feedback}
+          </form>
+        </details>
+      </div>
       <div className="exact-files-heading">
         <span>Uploaded files</span>
         <span>
-          {list.result?.data.length ?? 0} files
+          {list.result?.data.length ?? 0}{' '}
+          {list.result?.data.length === 1 ? 'file' : 'files'}
           {list.result?.meta.hasMore ? ' on this page' : ''}
         </span>
       </div>
       <label className="stitch-document-search">
-        Search documents
+        <span className="sr-only">Search documents</span>
+        <Search size={17} aria-hidden="true" />
         <input
           type="search"
           value={search}

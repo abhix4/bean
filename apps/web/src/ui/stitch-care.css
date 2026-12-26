@@ -1,12 +1,11 @@
-/* Bean Stitch light tokens for the account and onboarding screens. */
-:is(.onboarding, .profile-screen) {
-  --care-canvas: #faf8f7;
-  --care-ink: #2b2529;
-  --care-muted: #6b6166;
-  --care-outline: #ebe5e3;
-  --care-surface: #f6f2f1;
-  --care-primary: #3d2c39;
-  --care-selected: #fdecef;
+#root :is(.onboarding, .kidney-app[data-screen='profile']) [role='alert'] {
+  padding: 10px 12px;
+  border-inline-start: 3px solid var(--primary);
+  border-radius: 4px;
+  background: var(--surface-low);
+  color: var(--ink) !important;
+  font-size: var(--type-label);
+  font-weight: 600;
 }
 
 .lab-marker-selection {
@@ -31,10 +30,9 @@
   align-items: center;
   gap: 7px;
   padding: 6px 12px;
-  border: 1px solid var(--care-outline, var(--outline));
   border-radius: 999px;
   background: white;
-  color: var(--care-ink, var(--ink));
+  color: var(--ink);
   font-size: 13px;
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -52,13 +50,12 @@
 
 .lab-marker-choice:has(input:checked),
 .profile-marker-preview > span {
-  border-color: var(--care-primary, var(--ink));
-  background: var(--care-selected, var(--surface-low));
-  color: var(--care-primary, var(--ink));
+  background: var(--primary);
+  color: var(--surface-white);
 }
 
 .lab-marker-choice:has(input:focus-visible) {
-  outline: 2px solid var(--care-primary, var(--ink));
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
@@ -68,6 +65,6 @@
 
 .lab-marker-count {
   width: fit-content;
-  color: var(--care-muted, var(--muted));
+  color: var(--muted);
   font: 500 12px / 1.4 var(--font-mono);
 }

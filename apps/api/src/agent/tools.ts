@@ -149,15 +149,13 @@ export function tools(s: ReturnType<typeof healthService>, ctx: AgentContext): T
           )
         )
           throw new ClarificationNeeded(
-            'Please explicitly ask me to save this health event before I record it.',
+            'Please confirm that you want me to save this log.',
           );
         if (!description || !source.toLowerCase().includes(description.toLowerCase()))
-          throw new ClarificationNeeded(
-            'Please state the health event you want recorded using the same words.',
-          );
+          throw new ClarificationNeeded('Please tell me exactly what you want to log.');
         if (explicitLogIntensity(source) !== (data.intensity ?? null))
           throw new ClarificationNeeded(
-            'Please state the event intensity explicitly on a 1–10 scale.',
+            'Please give the intensity for this log on a 1–10 scale.',
           );
         for (const field of ['location', 'duration'] as const) {
           const value = String(data[field] ?? '').trim();

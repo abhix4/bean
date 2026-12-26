@@ -1,7 +1,8 @@
 import { SearchSelect } from '../../ui/SearchPicker';
 import { MedicineAnalytics } from './MedicineAnalytics';
 import { useRef, useState } from 'react';
-import { Plus, Pill } from 'lucide-react';
+import { CalendarDays, ChartColumn, History, Plus, Pill, Check } from 'lucide-react';
+import { ViewTabs } from '../../ui/ViewTabs';
 import {
   medicationFieldsSchema,
   type MedicalRecord,
@@ -53,26 +54,24 @@ export function Medications({
         <p>
           {medicineView === 'analytics'
             ? analyticsCaption
-            : 'Your medicines, dose times, and daily tracking.'}
+            : 'Dose times and daily tracking'}
         </p>
       </header>
       <h2 className="sr-only">Medications</h2>
-      <div className="stitch-view-tabs" role="tablist" aria-label="Medicine view">
-        {(['today', 'history', 'analytics'] as const).map((view) => (
-          <button
-            key={view}
-            role="tab"
-            aria-selected={medicineView === view}
-            onClick={() => {
-              setMedicineView(view);
-              setStatus(view === 'today' ? 'active' : '');
-              setPage(1);
-            }}
-          >
-            {view === 'today' ? 'Today' : view === 'history' ? 'History' : 'Analytics'}
-          </button>
-        ))}
-      </div>
+      <ViewTabs
+        label="Medicine view"
+        value={medicineView}
+        options={[
+          ['today', 'Today', CalendarDays],
+          ['history', 'History', History],
+          ['analytics', 'Analytics', ChartColumn],
+        ]}
+        onChange={(view) => {
+          setMedicineView(view);
+          setStatus(view === 'today' ? 'active' : '');
+          setPage(1);
+        }}
+      />
       {medicineView === 'analytics' ? (
         <MedicineAnalytics
           version={version}
@@ -83,7 +82,7 @@ export function Medications({
       ) : (
         <>
           <div className="bean-medicines-section-heading">
-            <h2>{medicineView === 'today' ? 'Today' : 'Your medicines'}</h2>
+            <h2>{medicineView === 'today' ? 'Current medicines' : 'Your medicines'}</h2>
             {medicineView === 'today' ? (
               <button
                 className="bean-medical-primary"
@@ -178,6 +177,13 @@ function MedicationCard({
   const action = useAction(onSaved),
     key = useRef(crypto.randomUUID());
   const med = record.data;
+  const details = [
+    times.join(' · '),
+    med.frequency,
+    [med.dosageAmount, med.dosageUnit].filter(Boolean).join(' '),
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <div className="bean-medical-card bean-medicine-card" data-testid="medication-card">
       <div className="bean-medicine-card-heading">
@@ -187,15 +193,16 @@ function MedicationCard({
         <div>
           <h3>
             {String(med.originalMedicationName)}
-            {med.strength
-              ? ' ' + [med.strength, med.strengthUnit].filter(Boolean).join(' ')
-              : ''}
+            {!!med.strength && (
+              <>
+                {' '}
+                <span className="inline-block">
+                  {[med.strength, med.strengthUnit].filter(Boolean).join(' ')}
+                </span>
+              </>
+            )}
           </h3>
-          {Boolean(med.strength || med.strengthUnit) && (
-            <span className="bean-medicine-strength">
-              {[med.strength, med.strengthUnit].filter(Boolean).join(' ')}
-            </span>
-          )}
+          <span className="bean-medical-badge">{String(med.status)}</span>
         </div>
         <button
           type="button"
@@ -205,20 +212,8 @@ function MedicationCard({
         >
           Edit
         </button>
-        <span className="bean-medical-badge">{String(med.status)}</span>
       </div>
-      {(times.length > 0 ||
-        Boolean(med.dosageAmount || med.dosageUnit || med.frequency)) && (
-        <div className="exact-medicine-meta">
-          <span>{times.length ? times.join(' · ') : '—'}</span>
-          <i aria-hidden="true">·</i>
-          <span>{String(med.frequency ?? '—')}</span>
-          <i aria-hidden="true">·</i>
-          <span>
-            {[med.dosageAmount, med.dosageUnit].filter(Boolean).join(' ') || '—'}
-          </span>
-        </div>
-      )}
+      {details && <div className="exact-medicine-meta">{details}</div>}
       <p className="bean-medicine-instructions">
         {String(med.originalInstructions ?? 'Instructions not recorded.')}
       </p>
@@ -246,7 +241,13 @@ function MedicationCard({
                 }, 'Dose log saved.')
               }
             >
-              {status === 'taken' ? 'Mark taken' : 'Skip'}
+              {status === 'taken' ? (
+                <>
+                  <Check size={16} /> Mark taken
+                </>
+              ) : (
+                'Skip'
+              )}
             </button>
           ))}
         </div>

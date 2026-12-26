@@ -1,3 +1,4 @@
+import { PageLoader } from '../../ui/PageLoader';
 import { SearchSelect } from '../../ui/SearchPicker';
 import { useState, useEffect, useRef } from 'react';
 import { Upload, Camera, FileText, X } from 'lucide-react';
@@ -312,14 +313,7 @@ export function ReportsSection({
           </button>
         </div>
       )}
-      {loading && (
-        <p
-          role="status"
-          className="py-[24px] text-[length:var(--type-label)] text-[#8a9681]"
-        >
-          Loading reports…
-        </p>
-      )}
+      {loading && <PageLoader inline label="Loading reports" />}
       {!loading && !reports.length && !error && (
         <div className="py-[38px] text-center text-[#8a9681]">
           <FileText className="mx-auto mb-[12px]" size={28} />

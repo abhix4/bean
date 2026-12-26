@@ -135,15 +135,40 @@ try {
     'Synthetic profile name',
   );
 
-  await page.getByRole('button', { name: 'Documents & reports' }).click();
-  await expect(page).toHaveURL(origin + '/records/documents');
-  await expect(heading('Documents')).toBeVisible();
-  await expect(link('Records')).toHaveAttribute('aria-current', 'location');
+  await expect(page.getByRole('button', { name: 'Documents & reports' })).toHaveCount(0);
   await link('Records').click();
+  const recordViews = page.getByRole('tablist', { name: 'Record view' });
+  await expect(page.getByText('Data', { exact: true })).toHaveCount(0);
+  const documents = recordViews.getByRole('tab', { name: 'Documents' });
+  const history = recordViews.getByRole('tab', { name: 'History' });
   const period = page.getByRole('button', {
     name: 'Filter records by period',
     exact: true,
   });
+  await expect(recordViews.getByRole('tab')).toHaveText([
+    'Analytics',
+    'History',
+    'Documents',
+  ]);
+  await history.click();
+  await documents.click();
+  await expect(page).toHaveURL(origin + '/records/documents');
+  await expect(heading('Records')).toBeVisible();
+  await expect(link('Records')).toHaveAttribute('aria-current', 'location');
+  await expect(documents).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('Add document', { exact: true })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Search documents' })).toBeVisible();
+  await expect(period).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Log', exact: true })).toBeHidden();
+  await page.goBack();
+  await expect(history).toHaveAttribute('aria-selected', 'true');
+  await page.goForward();
+  await expect(documents).toHaveAttribute('aria-selected', 'true');
+  await page.reload();
+  await demo();
+  await expect(documents).toHaveAttribute('aria-selected', 'true');
+  await recordViews.getByRole('tab', { name: 'Analytics' }).click();
+  await expect(page).toHaveURL(origin + '/records');
   await expect(period).toHaveText('7 days');
   assert.deepEqual(await dropdownStyle(period), triggerStyle);
   await period.press('ArrowDown');
@@ -168,8 +193,7 @@ try {
   await expect(periodPanel).toBeHidden();
   await expect(period).toBeFocused();
 
-  await page.getByRole('button', { name: 'Vitals & symptoms', exact: true }).click();
-  await page.getByRole('button', { name: 'Symptoms', exact: true }).click();
+  await page.getByRole('button', { name: 'Logs', exact: true }).click();
   await expect(page).toHaveURL(origin + '/records/logs');
   await expect(heading('Logs')).toBeVisible();
   await expect(link('Records')).toHaveAttribute('aria-current', 'location');
@@ -181,20 +205,42 @@ try {
   await choosePicker(logPeriod, 'All');
   await expect(logPeriod).toHaveText('All time');
 
-  await page.getByRole('button', { name: 'Log event', exact: true }).click();
-  const logForm = page.getByRole('dialog', { name: 'Log health event' });
+  await page.getByRole('button', { name: 'New log', exact: true }).click();
+  const logForm = page.getByRole('dialog', { name: 'New log' });
+  await logForm.getByRole('button', { name: 'General' }).click();
   await logForm.getByLabel('What would you like to log?').fill('Synthetic health event');
   await choosePicker(
     logForm.getByRole('button', { name: 'Intensity', exact: true }),
     '4',
   );
-  await logForm.getByRole('button', { name: 'Save entry', exact: true }).click();
+  await logForm.getByLabel('Location').fill('Left arm');
+  await logForm.getByLabel('Duration').fill('20 minutes');
+  await logForm.getByRole('button', { name: 'Mood' }).click();
+  await logForm.getByRole('button', { name: 'General' }).click();
+  await expect(logForm.getByLabel('What would you like to log?')).toHaveValue(
+    'Synthetic health event',
+  );
+  await page.screenshot({ path: '/tmp/bean-general-log.png' });
+  await logForm.getByRole('button', { name: 'Save log', exact: true }).click();
   await expect(logForm).toBeHidden();
   await expect(page.getByText('Synthetic health event', { exact: true })).toBeVisible();
   const logResponse = await page.request.get(origin + '/api/logs');
   assert.equal((await logResponse.json()).data[0].intensity, 4);
+  await page.getByRole('button', { name: 'Edit log' }).click();
+  await expect(page.getByLabel('Location')).toHaveValue('Left arm');
+  await expect(page.getByLabel('Duration')).toHaveValue('20 minutes');
+  await page.getByLabel('Duration').fill('15 minutes');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Duration: 15 minutes')).toBeVisible();
 
-  await link('Records').click();
+  const logsBack = page.getByRole('button', { name: 'Back', exact: true });
+  await logsBack.click();
+  await expect(page).toHaveURL(origin + '/records');
+  await page.goForward();
+  await expect(heading('Logs')).toBeVisible();
+  await expect(logPeriod).toHaveText('All time');
+  await logsBack.click();
+  await expect(heading('Records')).toBeVisible();
   await page.getByRole('button', { name: 'Labs', exact: true }).click();
   await page.getByRole('button', { name: 'Log', exact: true }).click();
   const labForm = page.getByRole('dialog', { name: 'Log Lab results' });
@@ -244,6 +290,17 @@ try {
   await page.getByRole('button', { name: 'Back to Home' }).click();
   await expect(page).toHaveURL(origin + '/');
   await expect(app).toHaveAttribute('data-screen', 'home');
+
+  await page.getByRole('group', { name: 'Daily markers' }).getByText('Logs').click();
+  await expect(heading('Logs')).toBeVisible();
+  await logsBack.click();
+  await expect(page).toHaveURL(origin + '/');
+
+  await page.goto(origin + '/records/logs');
+  await demo();
+  await expect(heading('Logs')).toBeVisible();
+  await logsBack.click();
+  await expect(page).toHaveURL(origin + '/records');
 
   await page.goto(origin + '/records/reports');
   await demo();

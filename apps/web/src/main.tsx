@@ -5,6 +5,7 @@ import './style.css';
 import './stitch-theme.css';
 import './stitch-exact.css';
 import './ui/search-picker.css';
+import './ui/app-shell.css';
 import { AuthGate } from './auth/AuthGate';
 import { auth } from './auth/firebase';
 import { OnboardingGate } from './features/onboarding/OnboardingGate';

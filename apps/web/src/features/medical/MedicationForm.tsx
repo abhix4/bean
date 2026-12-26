@@ -6,7 +6,7 @@ import {
   type MedicationFields,
 } from '../../../../../packages/shared/src/medical';
 import { data, post, patch } from './client';
-import { BottomSheet } from './BottomSheet';
+import { BottomSheet } from '../../ui/BottomSheet';
 import { label } from './labels';
 
 export const names: Record<string, string> = {

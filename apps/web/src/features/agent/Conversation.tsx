@@ -1,6 +1,6 @@
+import { PageLoader } from '../../ui/PageLoader';
 import { ConversationMessage } from './ConversationMessage';
 import type { Message } from './types';
-import { BeanMascot } from '../../ui/BeanMascot';
 import { displayAssistantText } from './presentation';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useChat } from '@ai-sdk/react';
@@ -8,6 +8,7 @@ import { DefaultChatTransport, validateUIMessages } from 'ai';
 import {
   Plus,
   ArrowUp,
+  ArrowUpRight,
   ArrowDown,
   Square,
   Droplet,
@@ -307,15 +308,10 @@ export function Conversation({
           </button>
         )}
         {!loaded ? (
-          <p className="kidney-chat-loading" role="status">
-            Loading your conversation…
-          </p>
+          <PageLoader inline label="Loading your conversation" />
         ) : (
           !messages.length && (
             <div className="kidney-chat-empty">
-              <span className="kidney-chat-empty-icon">
-                <BeanMascot size={72} />
-              </span>
               <h2>What can I help with?</h2>
               <p>A question, a health update, or a look at your records.</p>
               <div className="kidney-chat-starters">
@@ -344,8 +340,9 @@ export function Conversation({
                       composer.current?.focus();
                     }}
                   >
-                    <Icon size={15} />
+                    <Icon size={18} />
                     <span>{label}</span>
+                    <ArrowUpRight size={16} />
                   </button>
                 ))}
               </div>

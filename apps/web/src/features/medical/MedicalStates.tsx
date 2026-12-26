@@ -1,3 +1,4 @@
+import { PageLoader } from '../../ui/PageLoader';
 import { type ReactNode } from 'react';
 import { FileText } from 'lucide-react';
 
@@ -8,11 +9,7 @@ export function Loading({
 }) {
   return (
     <>
-      {state.loading && (
-        <p role="status" className="bean-medical-muted">
-          Loading your records…
-        </p>
-      )}
+      {state.loading && <PageLoader inline label="Loading your records" />}
       {state.error && (
         <div role="alert" className="bean-medical-error">
           {state.error}

@@ -1,0 +1,229 @@
+:root {
+  --page-width: 960px;
+  --gutter: clamp(16px, 5vw, 32px);
+}
+.kidney-app[data-screen] {
+  --nav-height: calc(70px + env(safe-area-inset-bottom));
+  min-height: 100dvh;
+  overflow-x: clip;
+  font-size: var(--type-body);
+  line-height: 1.5;
+}
+.kidney-app[data-screen] .kidney-main {
+  max-width: var(--page-width);
+  margin-inline: auto;
+  padding: max(30px, env(safe-area-inset-top)) var(--gutter)
+    calc(var(--nav-height) + 24px) !important;
+}
+.kidney-app :where(svg.lucide) {
+  stroke-width: 1.6;
+}
+.records-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--control-height);
+  margin-bottom: 20px;
+}
+.records-heading h1 {
+  margin: 0;
+}
+.records-heading > button:last-child {
+  position: static;
+  margin-left: auto;
+}
+.circle-action {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  background: white;
+  border-radius: 50%;
+}
+.circle-action:hover {
+  background: var(--panel);
+}
+.kidney-app :is(button, summary):not(:disabled) {
+  cursor: pointer;
+}
+.kidney-app :is(button, a, summary) {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 150ms,
+    border-color 150ms,
+    color 150ms,
+    box-shadow 150ms;
+}
+.kidney-app button:active:not(:disabled) {
+  opacity: 0.78;
+}
+.kidney-nav {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 20;
+  height: var(--nav-height);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--panel);
+  border-radius: 26px 26px 0 0;
+}
+.nav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  max-width: 620px;
+  margin-inline: auto;
+  height: 100%;
+}
+.nav-brand {
+  display: none;
+}
+.nav-link {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 3px;
+  padding-block: 5px;
+  min-width: 0;
+  font-size: clamp(10px, 3vw, 12px);
+  font-weight: 500;
+  color: var(--muted);
+}
+.nav-link > span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 30px;
+  border-radius: 99px;
+}
+.nav-link[data-active='true'] {
+  font-weight: 550;
+  color: var(--primary);
+}
+.nav-link[data-active='true'] > span {
+  background: var(--primary);
+  color: white;
+}
+.nav-link .bean-mascot {
+  width: 28px;
+  height: 28px;
+}
+.app-error {
+  margin: 16px 0;
+  padding: 14px;
+  font-size: 14px;
+  border-inline-start: 3px solid var(--ink);
+  background: var(--surface-low);
+}
+.app-error button {
+  margin-left: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.app-toast {
+  position: fixed;
+  z-index: 60;
+  bottom: calc(var(--nav-height) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: 90%;
+  padding: 12px 18px;
+  font-size: 14px;
+  background: var(--ink);
+  color: white;
+  border-radius: 14px;
+  box-shadow: 0 6px 22px #0002;
+}
+.kidney-app[data-screen='agent'] {
+  height: 100dvh;
+  overflow: clip;
+}
+.kidney-app[data-screen='agent'] .kidney-main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding-block: max(4px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-bottom)) !important;
+}
+@media (width < 800px) {
+  .kidney-app[data-screen='agent'] .kidney-nav {
+    display: none;
+  }
+}
+@media (min-width: 800px) {
+  .kidney-app[data-screen] {
+    --nav-height: 76px;
+  }
+  .kidney-app[data-screen] .kidney-main {
+    padding-block: calc(var(--nav-height) + 36px) 56px !important;
+  }
+  .kidney-app[data-screen='agent'] .kidney-main {
+    padding-block: var(--nav-height) 18px !important;
+  }
+  .kidney-nav {
+    inset: 0 0 auto;
+    padding: 0 var(--gutter);
+    border-radius: 0;
+  }
+  .nav-inner {
+    max-width: calc(var(--page-width) - 2 * var(--gutter));
+    gap: 4px;
+  }
+  .nav-brand {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-inline-end: auto;
+    font:
+      bold 32px/1 Georgia,
+      serif;
+    letter-spacing: -1.8px;
+  }
+  .nav-link {
+    flex: none;
+    flex-direction: row;
+    font-size: 14px;
+    gap: 9px;
+    padding: 0 clamp(10px, 1.35vw, 18px);
+    min-height: 44px;
+    border-radius: 999px;
+  }
+  .nav-link:is(:hover, :focus-visible) {
+    background: var(--surface-low);
+    color: var(--primary);
+  }
+  .nav-link[data-active='true'] {
+    background: var(--primary);
+    color: white;
+    font-weight: 550;
+  }
+  .nav-inner .nav-link > span {
+    width: 20px;
+    height: 20px;
+    background: transparent;
+    color: inherit;
+  }
+  .nav-link svg {
+    width: 18px;
+    height: 18px;
+  }
+  .nav-inner .nav-link[data-bean='true'] > span {
+    width: 26px;
+    height: 26px;
+  }
+  .app-toast {
+    bottom: 24px;
+  }
+  .profile-screen .profile-heading:has(.profile-save) {
+    top: var(--nav-height);
+  }
+}
+.kidney-app:has(.stitch-review-sheet) .kidney-nav {
+  display: none;
+}

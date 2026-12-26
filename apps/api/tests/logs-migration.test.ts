@@ -63,6 +63,7 @@ describe('health logs migration', () => {
         .run();
       await migrate(db, renameMigration);
       await migrate(db, '0009_profile_onboarding.sql');
+      await migrate(db, '0010_daily_check_ins.sql');
       const health = healthService(repository(db, user));
       expect(await health.profile()).toMatchObject({
         name: 'Synthetic migration user',
@@ -73,6 +74,7 @@ describe('health logs migration', () => {
         id: 'old-entry',
         userId: user,
         description: 'Headache',
+        checkIn: null,
         intensity: 4,
         location: 'Forehead',
         duration: '20 minutes',
@@ -92,6 +94,30 @@ describe('health logs migration', () => {
         .forKind('logs')
         .create({ description: 'Feeling tired', measuredAt: at }, 'new-log-key');
       expect(saved.description).toBe('Feeling tired');
+      const logs = health.forKind('logs');
+      const checkIn = {
+        description: 'Check-in · Excited',
+        measuredAt: at,
+        intensity: 7,
+        checkIn: { mood: 'Excited', factors: ['Sleep', 'Walking'] },
+        notes: 'Good day',
+      };
+      const first = await logs.create(checkIn, 'daily-key');
+      expect(await logs.create(checkIn, 'daily-key')).toEqual(first);
+      await expect(
+        logs.create(
+          { ...checkIn, checkIn: { ...checkIn.checkIn, factors: [] } },
+          'daily-key',
+        ),
+      ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+      expect(await logs.update(first.id, { notes: 'A morning walk' })).toMatchObject({
+        ...checkIn,
+        notes: 'A morning walk',
+      });
+      await expect(logs.update(first.id, { notes: 'x'.repeat(201) })).rejects.toThrow();
+      await expect(
+        logs.update(first.id, { checkIn: { mood: 'Unknown', factors: [] } }),
+      ).rejects.toThrow();
       await expect(
         db
           .prepare(

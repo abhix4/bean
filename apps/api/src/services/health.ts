@@ -46,6 +46,7 @@ export function publicRecord(row: Omit<HealthRecord, 'userId'>) {
     value,
     unit,
     description,
+    checkIn,
     intensity,
     location,
     duration,
@@ -69,6 +70,7 @@ export function publicRecord(row: Omit<HealthRecord, 'userId'>) {
     value,
     unit,
     description,
+    checkIn,
     intensity,
     location,
     duration,
@@ -151,7 +153,13 @@ function records(repo: Repository, kind: Kind) {
       const id = await repo.write(kind, data, key);
       if (!id) throw new AppError(409, 'CONFLICT', 'Unable to create record');
       const saved = await get(id);
-      if (Object.entries(data).some(([k, v]) => saved[k as keyof HealthRecord] !== v))
+      if (
+        Object.entries(data).some(([k, v]) =>
+          k === 'checkIn'
+            ? JSON.stringify(saved.checkIn) !== JSON.stringify(v)
+            : saved[k as keyof HealthRecord] !== v,
+        )
+      )
         throw new AppError(
           409,
           'IDEMPOTENCY_CONFLICT',

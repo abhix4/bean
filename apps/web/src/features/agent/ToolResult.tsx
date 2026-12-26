@@ -262,12 +262,12 @@ export function ToolResult({
       >
         <div className="flex items-center gap-[7px] text-[#657d59] text-[length:var(--type-label)] font-[600] mb-[9px]">
           <Check size={16} />
-          Entry saved
+          {result.category === 'logs' ? 'Log saved' : 'Entry saved'}
         </div>
         <RecordValue record={result.record} />
         <span>
-          {new Date(result.record.measuredAt).toLocaleDateString()} · View or edit in
-          Records
+          {new Date(result.record.measuredAt).toLocaleDateString()} · View or edit in{' '}
+          {result.category === 'logs' ? 'Logs' : 'Records'}
         </span>
       </div>
     );
@@ -359,7 +359,7 @@ export function ToolResult({
         <div className="flex items-center gap-[7px] text-[#657d59] text-[length:var(--type-label)] font-[600] mb-[9px]">
           <Activity size={15} />
           {result.category === 'logs'
-            ? 'Health log history'
+            ? 'Log history'
             : result.category === 'blood-pressure'
               ? 'Blood pressure history'
               : 'Recorded history'}
@@ -367,7 +367,7 @@ export function ToolResult({
         {!result.records.length && (
           <span>
             {result.category === 'logs'
-              ? 'No health log entries in this range.'
+              ? 'No logs in this range.'
               : 'No measurements in this range.'}
           </span>
         )}

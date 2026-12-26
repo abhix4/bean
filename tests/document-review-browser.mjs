@@ -21,10 +21,7 @@ async function upload(file, type) {
   )
     await page.getByRole('button', { name: 'Back to records', exact: true }).click();
   await page.locator('nav').getByRole('link', { name: 'Records', exact: true }).click();
-  await page.locator('.exact-record-links').evaluate((element) => {
-    element.open = true;
-  });
-  await page.getByRole('button', { name: 'Documents', exact: true }).click();
+  await page.getByRole('tab', { name: 'Documents', exact: true }).click();
   await page.getByText('Add document', { exact: true }).click();
   await page.getByLabel('Choose medical document').setInputFiles(file);
   await page.getByText('Document options', { exact: true }).click();
@@ -109,13 +106,7 @@ try {
     })
     .waitFor();
   await page.getByRole('button', { name: 'Back to records', exact: true }).click();
-  await page.locator('.exact-record-links').evaluate((element) => {
-    element.open = true;
-  });
-  await page
-    .getByRole('group', { name: 'Record sections' })
-    .getByRole('button', { name: 'Documents', exact: true })
-    .click();
+  await page.getByRole('tab', { name: 'Documents', selected: true }).waitFor();
   await page
     .getByRole('button')
     .filter({ hasText: 'printed-prescription.pdf' })
@@ -129,6 +120,7 @@ try {
     .getByRole('button', { name: 'Prescriptions', exact: true })
     .click();
   assert.equal(await page.locator('.bean-medical-list-card').count(), 1);
+  await noOverflow();
   await page.screenshot({ path: '/tmp/bean-documents-populated.png', fullPage: true });
   await page.getByRole('searchbox', { name: 'Search documents' }).fill('not-found');
   await page

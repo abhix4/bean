@@ -1,4 +1,4 @@
-import { ChevronRight, Download, FileText, ShieldCheck, Trash2 } from 'lucide-react';
+import { Download, ShieldCheck, Trash2 } from 'lucide-react';
 import type { HealthRecord, Kind, Profile } from '../../../../packages/shared/src';
 import { SignOutButton } from '../auth/AuthGate';
 import { auth } from '../auth/firebase';
@@ -11,7 +11,6 @@ export function ProfilePage({
   rows,
   loading,
   error,
-  onDocuments,
   onSave,
   onDelete,
 }: {
@@ -19,7 +18,6 @@ export function ProfilePage({
   rows: Record<Kind, HealthRecord[]>;
   loading: boolean;
   error: string;
-  onDocuments: () => void;
   onSave: (profile: Partial<Profile>) => Promise<void>;
   onDelete: () => Promise<void>;
 }) {
@@ -58,30 +56,16 @@ export function ProfilePage({
     </div>
   );
 
-  const documents = (
-    <button type="button" className="profile-document-link" onClick={onDocuments}>
-      <span className="profile-icon">
-        <FileText size={18} aria-hidden="true" />
-      </span>
-      <span className="profile-row-copy">
-        <strong>Documents &amp; reports</strong>
-        <small>Lab PDFs and prescriptions</small>
-      </span>
-      <ChevronRight size={17} aria-hidden="true" />
-    </button>
-  );
-
   return (
     <div className="profile-screen">
       {!loading && !error ? (
-        <ProfileForm profile={profile} save={onSave} documents={documents}>
+        <ProfileForm profile={profile} save={onSave}>
           {account}
         </ProfileForm>
       ) : (
         <>
           <ProfileHeading />
           {account}
-          {documents}
           <p role="status">
             {loading
               ? 'Loading your profile…'

@@ -74,11 +74,9 @@ export function ProfileHeading({
 export function ProfileForm({
   profile,
   save,
-  documents,
   children,
 }: {
   profile: Profile;
-  documents: ReactNode;
   children: ReactNode;
   save: (p: Partial<Profile>) => Promise<void>;
 }) {
@@ -218,7 +216,6 @@ export function ProfileForm({
               }}
             />
           </details>
-          {documents}
           <ProfileSection
             title="Personal details"
             description="Name, age, gender and country"

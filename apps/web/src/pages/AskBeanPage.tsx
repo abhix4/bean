@@ -1,3 +1,4 @@
+import { PageLoader } from '../ui/PageLoader';
 import { lazy, Suspense } from 'react';
 import { ChatBoundary } from '../features/agent/ChatBoundary';
 
@@ -18,16 +19,7 @@ export function AskBeanPage({
 }) {
   return (
     <ChatBoundary>
-      <Suspense
-        fallback={
-          <p
-            className="[padding:25px] text-[#929d87] text-[length:var(--type-label)]"
-            role="status"
-          >
-            Opening your companion…
-          </p>
-        }
-      >
+      <Suspense fallback={<PageLoader label="Opening your companion" />}>
         <AgentScreen
           onExit={onExit}
           timezone={timezone}

@@ -48,6 +48,18 @@ export function validLabUnit(marker: string, unit: string) {
 }
 const time = z.iso.datetime({ offset: true });
 const base = { measuredAt: time };
+export const moods = ['Excited', 'Happy', 'Angry', 'Stressed', 'Sad'] as const;
+export type Mood = (typeof moods)[number];
+export const checkInNoteLimit = 200;
+export const factorLimit = 12;
+export const factorLength = 32;
+const checkInSchema = z
+  .object({
+    mood: z.enum(moods),
+    factors: z.array(z.string().trim().min(1).max(factorLength)).max(factorLimit),
+  })
+  .strict();
+export type CheckIn = z.infer<typeof checkInSchema>;
 export const schemas = {
   fluids: z
     .object({
@@ -95,12 +107,21 @@ export const schemas = {
     .object({
       ...base,
       description: z.string().trim().min(1).max(200),
+      checkIn: checkInSchema.nullish(),
       intensity: z.number().int().min(1).max(10).nullable().default(null),
       location: z.string().trim().max(160).nullable().default(null),
       duration: z.string().trim().max(120).nullable().default(null),
       notes: z.string().max(1000).default(''),
     })
-    .strict(),
+    .strict()
+    .refine((log) => !log.checkIn || log.intensity != null, {
+      message: 'Choose the intensity of your mood',
+      path: ['intensity'],
+    })
+    .refine((log) => !log.checkIn || log.notes.length <= checkInNoteLimit, {
+      message: 'Mood log notes can have up to 200 characters',
+      path: ['notes'],
+    }),
 };
 export const profileGenders = [
   'woman',
@@ -172,6 +193,7 @@ export type HealthRecord = {
   value?: number;
   unit?: string;
   description?: string;
+  checkIn?: CheckIn | null;
   intensity?: number | null;
   location?: string | null;
   duration?: string | null;

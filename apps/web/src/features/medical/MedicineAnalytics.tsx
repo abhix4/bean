@@ -285,7 +285,7 @@ export function MedicineAnalytics({
       </section>
       <section className="ma-pattern" aria-labelledby="ma-pattern-heading">
         <h2 id="ma-pattern-heading">Bean AI pattern</h2>
-        <p>Explore your recorded dose timing and symptoms with Bean.</p>
+        <p>Explore your dose timing and logs with Bean.</p>
         <button className="ma-quiet-button" onClick={onAskBean}>
           Ask Bean about this
         </button>

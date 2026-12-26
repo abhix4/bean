@@ -206,6 +206,9 @@ await page.reload();
 await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
 assert.equal(new URL(page.url()).pathname, '/ask-bean');
 await page.getByText('Hey there! How can I help?', { exact: true }).waitFor();
+await expect(page.getByRole('button', { name: 'Copy response text' })).toBeInViewport({
+  ratio: 1,
+});
 assert.equal(await page.getByText('Supporting records', { exact: true }).count(), 0);
 assert.equal(
   await page

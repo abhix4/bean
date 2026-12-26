@@ -1,3 +1,4 @@
+import { PageLoader } from '../../ui/PageLoader';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Profile } from '../../../../../packages/shared/src';
 import { SignOutButton } from '../../auth/AuthGate';
@@ -37,28 +38,23 @@ export function OnboardingGate({
     return () => controller.abort();
   }, [attempt]);
 
+  if (!profile && !error) return <PageLoader label="Opening your profile" />;
   if (!profile)
     return (
       <main className="onboarding onboarding-loading">
         <BeanMascot size={54} />
-        {error ? (
-          <>
-            <p role="alert">{error}</p>
-            <button
-              type="button"
-              className="onboarding-primary !flex-none"
-              onClick={() => {
-                setError('');
-                setAttempt((value) => value + 1);
-              }}
-            >
-              Try again
-            </button>
-            <SignOutButton showEmail={false} />
-          </>
-        ) : (
-          <p role="status">Opening your profile…</p>
-        )}
+        <p role="alert">{error}</p>
+        <button
+          type="button"
+          className="onboarding-primary !flex-none"
+          onClick={() => {
+            setError('');
+            setAttempt((value) => value + 1);
+          }}
+        >
+          Try again
+        </button>
+        <SignOutButton showEmail={false} />
       </main>
     );
   if (profile.onboardingCompletedAt) return children;

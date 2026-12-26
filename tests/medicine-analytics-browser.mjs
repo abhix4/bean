@@ -54,7 +54,8 @@ try {
     assert.equal(response.status(), 201);
     ids.push((await response.json()).data.id);
   }
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date().toISOString();
+  const today = now.slice(0, 10);
   const older = new Date(Date.parse(today + 'T12:00:00Z') - 10 * 86400000).toISOString();
   for (let index = 0; index < 102; index++) {
     const response = await page.request.post(origin + '/api/medication-logs', {
@@ -62,7 +63,7 @@ try {
       data: {
         medicationId: index === 100 ? ids[1] : ids[0],
         status: index < 100 ? 'taken' : index === 100 ? 'missed' : 'skipped',
-        occurredAt: index < 100 ? older : today + 'T12:00:00Z',
+        occurredAt: index < 100 ? older : now,
         scheduledFor: null,
         notes: '',
         sideEffects: '',

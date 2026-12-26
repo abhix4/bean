@@ -1,3 +1,4 @@
+import { PageLoader } from '../ui/PageLoader';
 import { lazy, Suspense } from 'react';
 import { ReportsSection } from '../features/reports/ReportsSection';
 
@@ -16,29 +17,17 @@ type MedicalPageProps = {
 
 export function MedicinesPage(props: MedicalPageProps) {
   return (
-    <Suspense fallback={<p role="status">Loading medicines…</p>}>
+    <Suspense fallback={<PageLoader label="Loading medicines" />}>
       <MedicalSection {...props} view="medications" />
     </Suspense>
   );
 }
 
-type RecordsSubpageProps = { onBack: () => void };
-
-export function DocumentsPage({
-  onBack,
-  ...props
-}: MedicalPageProps & RecordsSubpageProps) {
+export function DocumentsTab(props: MedicalPageProps) {
   return (
-    <div className="exact-records">
-      <RecordsHeading
-        title="Documents"
-        description="Your reports, prescriptions & notes"
-        onBack={onBack}
-      />
-      <Suspense fallback={<p role="status">Loading medical records…</p>}>
-        <MedicalSection {...props} view="documents" />
-      </Suspense>
-    </div>
+    <Suspense fallback={<PageLoader label="Loading documents" />}>
+      <MedicalSection {...props} view="documents" />
+    </Suspense>
   );
 }
 
@@ -48,7 +37,8 @@ export function ReportsPage({
   onReportChange,
   onChanged,
   onLabRecord,
-}: RecordsSubpageProps & {
+}: {
+  onBack: () => void;
   search: string;
   onReportChange: (id: string | null) => void;
   onChanged: () => void;

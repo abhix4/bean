@@ -1,4 +1,6 @@
-import { Plus } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { ChartColumn, Files, History, Plus } from 'lucide-react';
+import { ViewTabs } from '../ui/ViewTabs';
 import { markers, type Kind, type HealthRecord } from '../../../../packages/shared/src';
 import { RecordPeriodFilter } from '../features/records/PeriodFilter';
 import { labels } from '../features/records/labels';
@@ -11,7 +13,80 @@ import {
   type RecordPeriod,
 } from '../features/records/record-dates';
 
+export type MeasurementView = 'analytics' | 'history';
+type RecordView = MeasurementView | 'documents';
+
+type MeasurementProps = {
+  rows: Record<Kind, HealthRecord[]>;
+  loading: boolean;
+  timezone: string;
+  category: Kind;
+  setCategory: (kind: Kind) => void;
+  period: RecordPeriod;
+  setPeriod: (period: RecordPeriod) => void;
+  customRange: DateRange | null;
+  setCustomRange: (range: DateRange) => void;
+  labMarker: string;
+  trackedLabMarkers: string[] | null;
+  setLabMarker: (marker: string) => void;
+  highlightedRecord: string | null;
+  onLog: (kind: Kind, record?: HealthRecord) => void;
+  onOpenLogs: () => void;
+  onOpenReport: (id: string) => void;
+  onRemove: (record: HealthRecord) => Promise<void>;
+};
+
 export function RecordsPage({
+  recordView,
+  setRecordView,
+  documents,
+  ...measurements
+}: MeasurementProps & {
+  recordView: RecordView;
+  setRecordView: (view: RecordView) => void;
+  documents: ReactNode;
+}) {
+  return (
+    <div className="exact-records">
+      <header className="records-heading">
+        <h1>Records</h1>
+        {recordView !== 'documents' && (
+          <button
+            type="button"
+            className="circle-action"
+            aria-label="Log"
+            title="Log a measurement"
+            onClick={() => measurements.onLog(measurements.category)}
+          >
+            <Plus size={21} />
+          </button>
+        )}
+      </header>
+      <ViewTabs
+        label="Record view"
+        value={recordView}
+        onChange={setRecordView}
+        options={[
+          ['analytics', 'Analytics', ChartColumn],
+          ['history', 'History', History],
+          ['documents', 'Documents', Files],
+        ]}
+      />
+      {recordView === 'documents' ? (
+        documents
+      ) : (
+        <Measurements
+          {...measurements}
+          recordView={recordView}
+          showHistory={() => setRecordView('history')}
+        />
+      )}
+    </div>
+  );
+}
+
+function Measurements({
+  showHistory,
   rows,
   loading,
   timezone,
@@ -22,36 +97,15 @@ export function RecordsPage({
   customRange,
   setCustomRange,
   recordView,
-  setRecordView,
   labMarker,
   trackedLabMarkers,
   setLabMarker,
-  highlightedLab,
+  highlightedRecord,
   onLog,
   onOpenLogs,
   onOpenReport,
   onRemove,
-}: {
-  rows: Record<Kind, HealthRecord[]>;
-  loading: boolean;
-  timezone: string;
-  category: Kind;
-  setCategory: (kind: Kind) => void;
-  period: RecordPeriod;
-  setPeriod: (period: RecordPeriod) => void;
-  customRange: DateRange | null;
-  setCustomRange: (range: DateRange) => void;
-  recordView: 'analytics' | 'history';
-  setRecordView: (view: 'analytics' | 'history') => void;
-  labMarker: string;
-  trackedLabMarkers: string[] | null;
-  setLabMarker: (marker: string) => void;
-  highlightedLab: string | null;
-  onLog: (kind: Kind, record?: HealthRecord) => void;
-  onOpenLogs: () => void;
-  onOpenReport: (id: string) => void;
-  onRemove: (record: HealthRecord) => Promise<void>;
-}) {
+}: MeasurementProps & { recordView: MeasurementView; showHistory: () => void }) {
   const labMarkerOptions = [
     ...new Set([
       ...rows.labs
@@ -61,7 +115,11 @@ export function RecordsPage({
       ...(trackedLabMarkers ?? []),
     ]),
   ];
-  const labMarkerValue = labMarkerOptions.includes(labMarker) ? labMarker : '';
+  const labMarkerValue = labMarkerOptions.includes(labMarker)
+    ? labMarker
+    : recordView === 'analytics'
+      ? (rows.labs[0]?.marker ?? '')
+      : '';
   const range =
     period === 'Custom'
       ? (customRange ?? recordDateRange('Week', timezone))
@@ -74,32 +132,13 @@ export function RecordsPage({
         : '';
 
   return (
-    <div className="exact-records">
-      <header className="bean-records-heading">
-        <h1>Records</h1>
-        <p>Logs, labs &amp; patterns</p>
-        <button className="stitch-header-action" onClick={() => onLog(category)}>
-          <Plus size={16} /> Log
-        </button>
-      </header>
-      <div className="bean-records-navigation">
-        <div className="stitch-view-tabs" role="tablist" aria-label="Record view">
-          {(['analytics', 'history'] as const).map((view) => (
-            <button
-              key={view}
-              role="tab"
-              aria-selected={recordView === view}
-              onClick={() => setRecordView(view)}
-            >
-              {view === 'analytics' ? 'Analytics' : 'History'}
-            </button>
-          ))}
-        </div>
+    <>
+      <div className="record-filters">
         <div className="exact-category-pills" aria-label="Record categories">
           {(
             [
               ['fluids', 'Fluids & output'],
-              ['blood-pressure', 'Vitals & symptoms'],
+              ['blood-pressure', 'BP'],
               ['labs', 'Labs'],
             ] as const
           ).map(([value, text]) => (
@@ -115,98 +154,93 @@ export function RecordsPage({
               {text}
             </button>
           ))}
+          <button onClick={onOpenLogs}>Logs</button>
         </div>
-      </div>
-      <div className="exact-record-context">
-        <span>
-          {category === 'labs'
-            ? 'Labs'
-            : category === 'blood-pressure'
-              ? 'Vitals & symptoms'
-              : 'Fluids & output'}{' '}
-          · {rows[category].length} entries
-        </span>
-        <RecordPeriodFilter
-          value={period}
-          onChange={(next) => {
-            if (next === 'Custom' && !customRange) setCustomRange(range);
-            setPeriod(next);
-          }}
-        />
-      </div>
-      {period === 'Custom' && (
-        <div className="mt-3 grid grid-cols-2 gap-3">
-          <label className="min-w-0">
-            Start date
-            <input
-              className="block w-full min-w-0 p-2"
-              type="date"
-              value={range.from}
-              onChange={(event) => setCustomRange({ ...range, from: event.target.value })}
-            />
-          </label>
-          <label className="min-w-0">
-            End date
-            <input
-              className="block w-full min-w-0 p-2"
-              type="date"
-              value={range.to}
-              onChange={(event) => setCustomRange({ ...range, to: event.target.value })}
-            />
-          </label>
-          {rangeError && (
-            <p className="col-span-2" role="status">
-              {rangeError}
-            </p>
-          )}
+        <div className="exact-record-context">
+          <span>
+            {rows[category].length} {rows[category].length === 1 ? 'entry' : 'entries'}{' '}
+            total
+          </span>
+          <RecordPeriodFilter
+            value={period}
+            onChange={(next) => {
+              if (next === 'Custom' && !customRange) setCustomRange(range);
+              setPeriod(next);
+            }}
+          />
         </div>
-      )}
-      <div
-        className="bean-measurement-types exact-parameters"
-        aria-label={category === 'labs' ? 'Biomarker' : 'Measurement types'}
-      >
-        {category === 'labs'
-          ? labMarkerOptions.map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={labMarkerValue === m}
-                onClick={() => setLabMarker(m)}
-              >
-                {m}
+        {period === 'Custom' && (
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <label className="min-w-0">
+              Start date
+              <input
+                className="block w-full min-w-0 p-2"
+                type="date"
+                value={range.from}
+                onChange={(event) =>
+                  setCustomRange({ ...range, from: event.target.value })
+                }
+              />
+            </label>
+            <label className="min-w-0">
+              End date
+              <input
+                className="block w-full min-w-0 p-2"
+                type="date"
+                value={range.to}
+                onChange={(event) => setCustomRange({ ...range, to: event.target.value })}
+              />
+            </label>
+            {rangeError && (
+              <p className="col-span-2" role="status">
+                {rangeError}
+              </p>
+            )}
+          </div>
+        )}
+        {category !== 'blood-pressure' && (
+          <div
+            className="exact-parameters"
+            aria-label={category === 'labs' ? 'Biomarker' : 'Measurement types'}
+          >
+            {category === 'labs' && recordView === 'history' && (
+              <button aria-pressed={!labMarkerValue} onClick={() => setLabMarker('')}>
+                All
               </button>
-            ))
-          : (category === 'fluids' || category === 'urine'
-              ? ['fluids', 'urine']
-              : ['blood-pressure', 'logs']
-            ).map((value) => {
-              const k = value as Kind;
-              return (
-                <button
-                  key={k}
-                  aria-pressed={category === k}
-                  onClick={() => {
-                    if (k === 'logs') onOpenLogs();
-                    else setCategory(k);
-                  }}
-                >
-                  {k === 'fluids'
-                    ? 'Fluids'
-                    : k === 'blood-pressure'
-                      ? 'BP'
-                      : k === 'logs'
-                        ? 'Symptoms'
-                        : labels[k]}
-                </button>
-              );
-            })}
+            )}
+            {category === 'labs'
+              ? labMarkerOptions.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={labMarkerValue === m}
+                    onClick={() => setLabMarker(m)}
+                  >
+                    {m}
+                  </button>
+                ))
+              : (['fluids', 'urine'] as const).map((value) => (
+                  <button
+                    key={value}
+                    aria-pressed={category === value}
+                    onClick={() => setCategory(value)}
+                  >
+                    {value === 'fluids' ? 'Fluids' : labels[value]}
+                  </button>
+                ))}
+          </div>
+        )}
       </div>
       {!rangeError && (
         <RecordList
           view={recordView}
+          onAdd={() => onLog(category)}
           key={category}
-          marker={labMarkerValue}
-          onMarkerChange={setLabMarker}
+          marker={category === 'labs' ? labMarkerValue : ''}
+          onMarkerChange={(next) => {
+            setLabMarker(next);
+            if (!next) showHistory();
+          }}
           onShowAll={() => {
             const recorded = recordedDateRange(rows[category], timezone);
             if (recorded) {
@@ -215,7 +249,7 @@ export function RecordsPage({
             }
           }}
           rows={rows[category]}
-          highlightedId={highlightedLab}
+          highlightedId={highlightedRecord}
           onOpenReport={onOpenReport}
           loading={loading}
           kind={category}
@@ -225,6 +259,6 @@ export function RecordsPage({
           remove={onRemove}
         />
       )}
-    </div>
+    </>
   );
 }
