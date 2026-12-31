@@ -32,7 +32,7 @@ export type AgentEnv = {
 const id = z.string().uuid();
 const paging = z
   .object({
-    page: z.coerce.number().int().positive().default(1),
+    page: z.coerce.number().int().positive().max(1000000).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(50),
   })
   .strict();
@@ -78,8 +78,11 @@ export function createAgentRoutes(
     const r = repo(c);
     const conversationId = id.parse(c.req.param('id'));
     const q = paging.parse(c.req.query());
-    const conversation = await r.get(conversationId);
-    const data = await r.history(conversationId, q.limit, q.page);
+    const { conversation, data, hasMore } = await r.historyPage(
+      conversationId,
+      q.limit,
+      q.page,
+    );
     return c.json({
       data,
       meta: {
@@ -87,7 +90,7 @@ export function createAgentRoutes(
         status: 'stored',
         page: q.page,
         limit: q.limit,
-        hasMore: (await r.count(conversationId)) > q.page * q.limit,
+        hasMore,
       },
     });
   });
@@ -97,8 +100,8 @@ export function createAgentRoutes(
   });
   routes.post('/chat/:id/stop', async (c) => {
     const requestId = id.parse(c.req.param('id'));
-    await repo(c).cancel(requestId);
-    stopAgent(c.get('userId'), requestId);
+    const leaseId = await repo(c).cancel(requestId);
+    if (leaseId) stopAgent(leaseId);
     return c.json({ data: { stopped: true } });
   });
   routes.post('/chat', async (c) => {
@@ -159,20 +162,7 @@ export function createAgentRoutes(
           const service = knowledgeService(deps);
           knowledge = {
             search: service.searchReport,
-            eligible: async (source) =>
-              Boolean(
-                await deps.db
-                  .prepare(
-                    "SELECT c.id FROM knowledge_chunks c JOIN knowledge_document_versions v ON v.id=c.document_version_id WHERE c.id=? AND c.document_version_id=? AND v.document_id=? AND v.version=? AND c.status='active' AND v.state='ready' AND EXISTS(SELECT 1 FROM knowledge_reviews r WHERE r.document_version_id=v.id AND r.decision='approved' AND r.extraction_hash=v.extraction_hash)",
-                  )
-                  .bind(
-                    source.chunkId,
-                    source.documentVersionId,
-                    source.documentId,
-                    source.version,
-                  )
-                  .first(),
-              ),
+            eligible: service.eligible,
           };
         } catch {
           /* Missing local bindings yield explicit unavailable evidence. */
@@ -203,7 +193,7 @@ export function createAgentRoutes(
       }
       return started.response;
     } catch {
-      stopAgent(c.get('userId'), request.id);
+      stopAgent(request.leaseId);
       await store.save(
         request.id,
         request.leaseId,

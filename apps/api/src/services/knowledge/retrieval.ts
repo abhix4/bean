@@ -14,6 +14,7 @@ import {
   retrievalOptionsSchema,
   type CitationSource,
   type KnowledgeSearchResult,
+  type Registration,
 } from '../../../../../packages/knowledge/src/types';
 import type { VectorStore } from './adapters';
 type Row = {
@@ -31,10 +32,31 @@ type Row = {
   page_end: number;
   printed_page_label: string | null;
 };
-const projection =
-  'SELECT c.*,v.document_id,v.version,v.metadata_json FROM knowledge_chunks c JOIN knowledge_document_versions v ON v.id=c.document_version_id';
-function citation(row: Row): CitationSource {
-  const m = registrationSchema.parse(JSON.parse(row.metadata_json));
+// A hybrid search can return 100 unique hits, plus the embedding identity.
+// Bind one JSON array so the query stays within D1's 100-parameter limit.
+async function loadChunks(
+  db: D1Database,
+  ids: string[],
+  kind: 'child' | 'parent',
+  model: string,
+) {
+  if (!ids.length) return new Map<string, Row>();
+  const { results } = await db
+    .prepare(
+      `
+    SELECT c.id, c.block_ids, c.content_hash, c.document_version_id, c.parent_chunk_id,
+           c.content, c.heading_path, c.page_start, c.page_end, c.printed_page_label,
+           v.document_id, v.version, v.metadata_json
+      FROM knowledge_chunks c
+      JOIN knowledge_document_versions v ON v.id=c.document_version_id
+      WHERE c.id IN (SELECT value FROM json_each(?))
+        AND c.kind=? AND c.status='active' AND v.state='ready' AND v.embedding_model=?`,
+    )
+    .bind(JSON.stringify(ids), kind, model)
+    .all<Row>();
+  return new Map(results.map((row) => [row.id, row]));
+}
+function citation(row: Row, m: Registration): CitationSource {
   return {
     blockIds: JSON.parse(row.block_ids),
     contentHash: row.content_hash,
@@ -110,25 +132,31 @@ export async function retrieve(
     score: number;
     trace: (typeof trace)[number];
   }[] = [];
+  const rows = await loadChunks(
+    db,
+    fused.map((hit) => hit.id),
+    'child',
+    embeddings.identity,
+  );
+  const metadata = new Map<string, Registration>();
+  const vectorScores = new Map(vector.map((hit) => [hit.id, hit.score]));
+  const keywordScores = new Map(keyword.map((hit) => [hit.id, hit.score]));
   for (const [rank, hit] of fused.entries()) {
     const t: (typeof trace)[number] = {
       id: hit.id,
-      vectorScore: vector.find((x) => x.id === hit.id)?.score ?? null,
-      keywordScore: keyword.find((x) => x.id === hit.id)?.score ?? null,
+      vectorScore: vectorScores.get(hit.id) ?? null,
+      keywordScore: keywordScores.get(hit.id) ?? null,
       rrfRank: rank + 1,
       rrfScore: hit.score,
       decision: 'ineligible',
     };
     trace.push(t);
-    const row = await db
-      .prepare(
-        projection +
-          " WHERE c.id=? AND c.kind='child' AND c.status='active' AND v.state='ready' AND v.embedding_model=?",
-      )
-      .bind(hit.id, embeddings.identity)
-      .first<Row>();
+    const row = rows.get(hit.id);
     if (!row) continue;
-    const m = registrationSchema.parse(JSON.parse(row.metadata_json));
+    const m =
+      metadata.get(row.document_version_id) ??
+      registrationSchema.parse(JSON.parse(row.metadata_json));
+    metadata.set(row.document_version_id, m);
     const year =
       m.publicationYear ??
       (m.publicationDate ? Number(m.publicationDate.slice(0, 4)) : undefined);
@@ -182,7 +210,7 @@ export async function retrieve(
         chunkId: row.id,
         content: row.content,
         relevanceScore: hit.score,
-        source: citation(row),
+        source: citation(row, m),
         trust: 'untrusted_source_data',
       },
     });
@@ -191,6 +219,18 @@ export async function retrieve(
   const results: KnowledgeSearchResult[] = [],
     seen = new Map<string, KnowledgeSearchResult>();
   const contextSeen = new Map<string, KnowledgeSearchResult>();
+  const parentIds = new Set<string>();
+  if (o.expandParents) {
+    for (const { row } of candidates)
+      if (row.parent_chunk_id) parentIds.add(row.parent_chunk_id);
+  }
+  const parents = await loadChunks(db, [...parentIds], 'parent', embeddings.identity);
+  const tokenCosts = new Map<string, number>();
+  function costOf(row: Row) {
+    const cost = tokenCosts.get(row.id) ?? tokenCount(row.content);
+    tokenCosts.set(row.id, cost);
+    return cost;
+  }
   let used = 0;
   for (const [rank, c] of candidates.entries()) {
     c.trace.finalRank = rank + 1;
@@ -218,20 +258,16 @@ export async function retrieve(
     let content = c.row.content,
       parent: Row | null = null;
     if (o.expandParents && c.row.parent_chunk_id) {
-      const p = await db
-        .prepare(
-          projection +
-            " WHERE c.id=? AND c.document_version_id=? AND c.kind='parent' AND c.status='active' AND v.state='ready' AND v.embedding_model=?",
-        )
-        .bind(c.row.parent_chunk_id, c.row.document_version_id, embeddings.identity)
-        .first<Row>();
+      const p = parents.get(c.row.parent_chunk_id);
       if (
         p &&
+        p.document_version_id === c.row.document_version_id &&
+        p.page_start >= 1 &&
         p.page_start <= c.row.page_start &&
         p.page_end >= c.row.page_end &&
         p.content.includes(c.row.content) &&
         (await sha256(p.content)) === p.content_hash &&
-        tokenCount(p.content) <= o.contextTokens - used
+        costOf(p) <= o.contextTokens - used
       ) {
         parent = p;
         content = p.content;
@@ -241,20 +277,27 @@ export async function retrieve(
     const duplicateContext = contextSeen.get(contextKey);
     if (duplicateContext) {
       (duplicateContext.independentSources ??= []).push(c.result.source);
-      if (parent) duplicateContext.independentSources.push(citation(parent));
+      if (parent)
+        duplicateContext.independentSources.push(
+          citation(parent, metadata.get(parent.document_version_id)!),
+        );
       (duplicateContext.matchedChunkIds ??= []).push(c.row.id);
       seen.set(key, duplicateContext);
       c.trace.decision = 'duplicate_context_citations_preserved';
       continue;
     }
-    const cost = tokenCount(content);
+    const cost = costOf(parent ?? c.row);
     if (cost > o.contextTokens - used) {
       c.trace.decision = 'token_budget';
       continue;
     }
     used += cost;
     c.result.content = content;
-    if (parent) c.result.contextSource = citation(parent);
+    if (parent)
+      c.result.contextSource = citation(
+        parent,
+        metadata.get(parent.document_version_id)!,
+      );
     c.result.matchedChunkIds = [c.row.id];
     results.push(c.result);
     seen.set(key, c.result);
@@ -308,7 +351,7 @@ export async function retrieve(
       selectedContext: results.map((r) => ({
         chunkId: r.chunkId,
         contextSource: r.contextSource,
-        tokens: tokenCount(r.content),
+        tokens: tokenCosts.get(r.contextSource?.chunkId ?? r.chunkId)!,
         citations: [r.source, ...(r.independentSources ?? [])],
       })),
       durationMs: Date.now() - start,

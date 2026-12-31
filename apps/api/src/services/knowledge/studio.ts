@@ -4,8 +4,11 @@ import { knowledgeAdapters, type KnowledgeEnvironment } from './adapters';
 import { AppError } from '../../utils/errors';
 
 export function studioService(env: KnowledgeEnvironment) {
-  const { db } = knowledgeAdapters(env),
-    service = knowledgeService(knowledgeAdapters(env));
+  const deps = knowledgeAdapters(env),
+    { db } = deps,
+    service = knowledgeService(deps);
+  const versionChanged = () =>
+    new AppError(409, 'VERSION_CHANGED', 'This version changed. Reload before editing.');
   async function audit(
     actor: string,
     action: string,
@@ -46,23 +49,52 @@ export function studioService(env: KnowledgeEnvironment) {
           'IDENTITY_IMMUTABLE',
           'Title, source URL and version identify the document. Register a new version to change them.',
         );
-      await db.batch([
+      const auditId = crypto.randomUUID(),
+        now = new Date().toISOString();
+      const audited = 'EXISTS(SELECT 1 FROM knowledge_admin_audit WHERE id=?)';
+      const [updated] = await db.batch([
         db
           .prepare(
-            "UPDATE knowledge_document_versions SET metadata_json=?,updated_at=? WHERE id=? AND state IN ('uploaded','draft','failed','review_required')",
+            `INSERT INTO knowledge_admin_audit
+            SELECT ?,?,'metadata',id,?,? FROM knowledge_document_versions
+            WHERE id=? AND state=? AND metadata_json=?`,
           )
-          .bind(JSON.stringify(metadata), new Date().toISOString(), id),
-        db
-          .prepare('INSERT INTO knowledge_admin_audit VALUES (?,?,?,?,?,?)')
           .bind(
-            crypto.randomUUID(),
+            auditId,
             actor,
-            'metadata',
-            id,
             JSON.stringify({ before: prior, after: metadata }),
-            new Date().toISOString(),
+            now,
+            id,
+            v.state,
+            v.metadata_json,
           ),
+        db
+          .prepare(
+            `UPDATE knowledge_document_versions SET metadata_json=?,updated_at=? WHERE id=? AND ${audited}`,
+          )
+          .bind(JSON.stringify(metadata), now, id, auditId),
+        db
+          .prepare(
+            `INSERT OR IGNORE INTO knowledge_topics(id,name)
+          SELECT value,replace(value,'-',' ') FROM json_each(?) WHERE ${audited}`,
+          )
+          .bind(JSON.stringify(metadata.topics), auditId),
+        db
+          .prepare(
+            `DELETE FROM knowledge_chunk_topics
+          WHERE chunk_id IN (SELECT id FROM knowledge_chunks WHERE document_version_id=?)
+          AND topic_id NOT IN (SELECT value FROM json_each(?)) AND ${audited}`,
+          )
+          .bind(id, JSON.stringify(metadata.topics), auditId),
+        db
+          .prepare(
+            `INSERT OR IGNORE INTO knowledge_chunk_topics(chunk_id,topic_id)
+          SELECT c.id,t.value FROM knowledge_chunks c JOIN json_each(?) t
+          WHERE c.document_version_id=? AND ${audited}`,
+          )
+          .bind(JSON.stringify(metadata.topics), id, auditId),
       ]);
+      if (!updated.meta.changes) throw versionChanged();
       return service.version(id);
     },
     async lifecycle(id: string, target: 'draft' | 'review' | 'archived', actor: string) {
@@ -86,62 +118,56 @@ export function studioService(env: KnowledgeEnvironment) {
             'Review requires a draft with verified indexing.',
           );
         // Restore only the existing verification gate; verify checks child-vector visibility.
-        await db
+        const transition = await db
           .prepare(
-            "UPDATE knowledge_document_versions SET state='indexing' WHERE id=? AND state='draft' AND extraction_hash IS NOT NULL",
+            "UPDATE knowledge_document_versions SET state='indexing',updated_at=? WHERE id=? AND state='draft' AND extraction_hash IS NOT NULL",
           )
-          .bind(id)
+          .bind(new Date().toISOString(), id)
           .run();
+        if (!transition.meta.changes) throw versionChanged();
         await service.verify(id);
       } else {
-        await db.batch([
-          db
-            .prepare(
-              'UPDATE knowledge_document_versions SET state=?,updated_at=? WHERE id=? AND state=?',
-            )
-            .bind(
-              target === 'draft' && !v.extraction_hash ? 'uploaded' : target,
-              new Date().toISOString(),
-              id,
-              v.state,
-            ),
-          db
-            .prepare(
-              "UPDATE knowledge_chunks SET status='draft',updated_at=? WHERE document_version_id=? AND status!='retired'",
-            )
-            .bind(new Date().toISOString(), id),
-        ]);
+        // Only unapproved versions enter draft. Their chunks are already draft.
+        // Archived chunks must retain their retired/vector-removed status.
+        const transition = await db
+          .prepare(
+            'UPDATE knowledge_document_versions SET state=?,updated_at=? WHERE id=? AND state=?',
+          )
+          .bind(
+            target === 'draft' && !v.extraction_hash ? 'uploaded' : target,
+            new Date().toISOString(),
+            id,
+            v.state,
+          )
+          .run();
+        if (!transition.meta.changes) throw versionChanged();
       }
       await audit(actor, 'lifecycle:' + target, id);
       return service.version(id);
     },
     async history(id: string) {
       const v = await service.version(id);
+      const [versions, reviews, audit] = await db.batch([
+        db
+          .prepare(
+            'SELECT id,version,state,metadata_json,created_at,updated_at FROM knowledge_document_versions WHERE document_id=? ORDER BY created_at DESC',
+          )
+          .bind(v.document_id),
+        db
+          .prepare(
+            'SELECT * FROM knowledge_reviews WHERE document_version_id IN (SELECT id FROM knowledge_document_versions WHERE document_id=?) ORDER BY created_at DESC',
+          )
+          .bind(v.document_id),
+        db
+          .prepare(
+            'SELECT * FROM knowledge_admin_audit WHERE resource IN (SELECT id FROM knowledge_document_versions WHERE document_id=?) ORDER BY created_at DESC LIMIT 100',
+          )
+          .bind(v.document_id),
+      ]);
       return {
-        versions: (
-          await db
-            .prepare(
-              'SELECT id,version,state,metadata_json,created_at,updated_at FROM knowledge_document_versions WHERE document_id=? ORDER BY created_at DESC',
-            )
-            .bind(v.document_id)
-            .all()
-        ).results,
-        reviews: (
-          await db
-            .prepare(
-              'SELECT * FROM knowledge_reviews WHERE document_version_id IN (SELECT id FROM knowledge_document_versions WHERE document_id=?) ORDER BY created_at DESC',
-            )
-            .bind(v.document_id)
-            .all()
-        ).results,
-        audit: (
-          await db
-            .prepare(
-              'SELECT * FROM knowledge_admin_audit WHERE resource IN (SELECT id FROM knowledge_document_versions WHERE document_id=?) ORDER BY created_at DESC LIMIT 100',
-            )
-            .bind(v.document_id)
-            .all()
-        ).results,
+        versions: versions.results,
+        reviews: reviews.results,
+        audit: audit.results,
       };
     },
   };

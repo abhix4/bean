@@ -1,7 +1,7 @@
 import { runAgent, replayMessage } from '../src/agent/agent';
 import { beforeAll, afterAll, beforeEach, describe, it, expect, vi } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { readFileSync, readdirSync } from 'node:fs';
+import { migratePatientFixture } from './migrations';
 import { Hono } from 'hono';
 import { MockLanguageModelV2 } from 'ai/test';
 import { simulateReadableStream, APICallError } from 'ai';
@@ -123,13 +123,7 @@ beforeAll(async () => {
     }),
   );
   db = (await mf.getD1Database('DB')) as unknown as D1Database;
-  for (const file of readdirSync('apps/api/migrations')
-    .filter((f) => f.endsWith('.sql'))
-    .sort())
-    for (const statement of readFileSync('apps/api/migrations/' + file, 'utf8').split(
-      '--> statement-breakpoint',
-    ))
-      await db.prepare(statement).run();
+  await migratePatientFixture(db);
 }, 30000);
 afterAll(async () => {
   await mf?.dispose();
@@ -1230,6 +1224,52 @@ describe('single-agent orchestration with synthetic D1 and mocked SDK models', (
     expect(
       await health.fluids.compare('2026-12-19', '2026-12-17', 'Asia/Kolkata'),
     ).toMatchObject({ totalMl: null, differenceMl: null });
+  });
+  it('rolls back the lease and both messages if storing the assistant fails', async () => {
+    const conversationId = crypto.randomUUID();
+    const input = { id: crypto.randomUUID(), conversationId, text: 'Synthetic message' };
+    await store.create(conversationId, 'Failed claim');
+    await db
+      .prepare(
+        "CREATE TRIGGER synthetic_assistant_failure BEFORE INSERT ON messages WHEN NEW.role='assistant' BEGIN SELECT RAISE(ABORT, 'synthetic assistant failure'); END",
+      )
+      .run();
+    try {
+      await expect(store.claim(input)).rejects.toThrow();
+      expect(await store.getRequest(input.id)).toBeUndefined();
+      expect(await store.history(conversationId)).toHaveLength(0);
+    } finally {
+      await db.prepare('DROP TRIGGER synthetic_assistant_failure').run();
+    }
+    expect((await store.claim(input)).replay).toBe(false);
+    expect(await store.history(conversationId)).toHaveLength(2);
+  });
+  it('keeps final turns immutable and paginates messages without leaking owners', async () => {
+    const conversationId = crypto.randomUUID();
+    const input = { id: crypto.randomUUID(), conversationId, text: 'Synthetic question' };
+    await store.create(conversationId, 'History');
+    const { request } = await store.claim(input);
+    await expect(store.remove(conversationId)).rejects.toMatchObject({
+      code: 'TURN_RUNNING',
+    });
+    const assistant = {
+      id: request.assistantMessageId,
+      role: 'assistant' as const,
+      parts: [{ type: 'text' as const, text: 'Final' }],
+    };
+    await store.save(request.id, request.leaseId, assistant, 'completed');
+    await store.save(request.id, request.leaseId, { ...assistant, parts: [] }, 'running');
+    expect(await store.cancel(request.id)).toBeUndefined();
+    const newest = await store.historyPage(conversationId, 1, 1);
+    expect(newest.hasMore).toBe(true);
+    expect(newest.conversation).not.toHaveProperty('userId');
+    expect(newest.data).toMatchObject([
+      { ...assistant, metadata: { status: 'completed' } },
+    ]);
+    const previous = await store.historyPage(conversationId, 1, 2);
+    expect(previous.hasMore).toBe(false);
+    expect(previous.data).toMatchObject([{ role: 'user', id: request.userMessageId }]);
+    expect((await store.claim(input)).replay).toBe(true);
   });
   it('allows only one active request per conversation', async () => {
     const conversationId = crypto.randomUUID();

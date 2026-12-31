@@ -353,7 +353,15 @@ export const prescriptions = sqliteTable(
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
-  (t) => [index('prescriptions_owner_date').on(t.userId, t.createdAt)],
+  (t) => [
+    index('prescriptions_owner_date').on(t.userId, t.createdAt),
+    index('prescriptions_owner_document_date').on(
+      t.userId,
+      t.documentId,
+      t.createdAt,
+      t.id,
+    ),
+  ],
 );
 export const prescriptionItems = sqliteTable(
   'prescription_items',

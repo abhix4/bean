@@ -118,7 +118,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
             provider.setCustomParameters({ prompt: 'select_account' });
             try {
               // Open directly from the click so browsers preserve user activation.
-              // Firebase queues sign-in behind its configured persistence setup.
               await signInWithPopup(auth, provider);
             } catch (err) {
               setError(friendlyError(err));

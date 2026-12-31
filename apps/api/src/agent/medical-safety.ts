@@ -12,9 +12,7 @@ async function sourceIsEligible(ctx: AgentContext, passage: Passage) {
     ...(passage.contextSource ? [passage.contextSource] : []),
     ...(passage.independentSources ?? []),
   ];
-  return (await Promise.all(sources.map((source) => knowledge.eligible(source)))).every(
-    Boolean,
-  );
+  return knowledge.eligible(sources);
 }
 
 async function educationalExcerpt(ctx: AgentContext) {

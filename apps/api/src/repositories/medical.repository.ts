@@ -26,18 +26,11 @@ export function medicalRepository(db: D1Database, userId: string) {
     )
       throw new AppError(409, 'ACCOUNT_DELETING', 'Account deletion is in progress.');
   }
-  async function ensureDocuments() {
-    await statement(
-      `INSERT OR IGNORE INTO medical_documents (id,user_id,document_type,type_confirmed,created_at,updated_at)
-      SELECT id,user_id,'laboratory_report',1,created_at,updated_at FROM medical_reports WHERE user_id=?`,
-      [userId],
-    ).run();
-  }
   async function document(id: string) {
-    await ensureDocuments();
     const row = await one(
-      `SELECT d.*,r.original_filename,r.mime_type,r.page_count,r.status AS report_status,r.error_code AS report_error_code,r.data_class
-      FROM medical_documents d JOIN medical_reports r ON r.id=d.id WHERE d.id=? AND d.user_id=?`,
+      `SELECT d.*,r.original_filename,r.mime_type,r.page_count,r.status AS report_status,r.error_code AS report_error_code,r.data_class,
+      (SELECT p.id FROM prescriptions p WHERE p.document_id=d.id AND p.user_id=d.user_id ORDER BY p.created_at DESC,p.id DESC LIMIT 1) AS prescription_id
+      FROM medical_documents d JOIN medical_reports r ON r.id=d.id AND r.user_id=d.user_id WHERE d.id=? AND d.user_id=?`,
       [id, userId],
     );
     if (!row) throw notFound();
@@ -66,7 +59,6 @@ export function medicalRepository(db: D1Database, userId: string) {
     all,
     one,
     assertActive,
-    ensureDocuments,
     document,
     prescription,
     record,
@@ -98,11 +90,10 @@ export function medicalRepository(db: D1Database, userId: string) {
       return document(id);
     },
     async listDocuments(limit: number, page: number) {
-      await ensureDocuments();
       const rows = await all(
         `SELECT d.*,r.original_filename,r.mime_type,r.page_count,r.status AS report_status,r.error_code AS report_error_code,r.data_class,
-        (SELECT p.id FROM prescriptions p WHERE p.document_id=d.id AND p.user_id=d.user_id ORDER BY p.created_at DESC LIMIT 1) AS prescription_id
-        FROM medical_documents d JOIN medical_reports r ON d.id=r.id WHERE d.user_id=? ORDER BY d.created_at DESC,d.id DESC LIMIT ? OFFSET ?`,
+        (SELECT p.id FROM prescriptions p WHERE p.document_id=d.id AND p.user_id=d.user_id ORDER BY p.created_at DESC,p.id DESC LIMIT 1) AS prescription_id
+        FROM medical_documents d JOIN medical_reports r ON d.id=r.id AND r.user_id=d.user_id WHERE d.user_id=? ORDER BY d.created_at DESC,d.id DESC LIMIT ? OFFSET ?`,
         [userId, limit, (page - 1) * limit],
       );
       const total = Number(
@@ -195,9 +186,16 @@ export function medicalRepository(db: D1Database, userId: string) {
         columns.push('prescription_item_id');
         values.push(refs.itemId ?? null);
       }
+      let guard = active;
+      const params = [...values, ...activeValues];
+      if (table === 'medication_schedules') {
+        guard +=
+          ' AND EXISTS (SELECT 1 FROM medications WHERE id=? AND user_id=? AND revision=?)';
+        params.push(refs.medicationId, userId, data.medicationRevision ?? 0);
+      }
       await statement(
-        `INSERT OR IGNORE INTO ${table} (${columns.join(',')}) SELECT ${values.map(() => '?').join(',')} WHERE ${active}`,
-        [...values, ...activeValues],
+        `INSERT OR IGNORE INTO ${table} (${columns.join(',')}) SELECT ${values.map(() => '?').join(',')} WHERE ${guard}`,
+        params,
       ).run();
       const row = await one(
         `SELECT * FROM ${table} WHERE user_id=? AND idempotency_key=?`,
@@ -224,8 +222,8 @@ export function medicalRepository(db: D1Database, userId: string) {
       );
       if (!medication) return null;
       const schedule = await one(
-        'SELECT * FROM medication_schedules WHERE user_id=? AND idempotency_key=?',
-        [userId, key + ':schedule'],
+        'SELECT * FROM medication_schedules WHERE user_id=? AND idempotency_key=? AND medication_id=?',
+        [userId, key + ':schedule', medication.id],
       );
       return { medication, schedule, alreadySaved: true };
     },
@@ -244,14 +242,25 @@ export function medicalRepository(db: D1Database, userId: string) {
       const statements = [
         statement(
           `INSERT OR IGNORE INTO medications (id,user_id,document_id,prescription_id,prescription_item_id,payload_json,idempotency_key,created_at,updated_at)
-        SELECT ?,?,NULL,NULL,NULL,?,?,?,? WHERE ${active}`,
-          [id, userId, medicationJson, medicationKey, now, now, ...activeValues],
+        SELECT ?,?,NULL,NULL,NULL,?,?,?,? WHERE ${active}
+        AND NOT EXISTS (SELECT 1 FROM medication_schedules WHERE user_id=? AND idempotency_key=?)`,
+          [
+            id,
+            userId,
+            medicationJson,
+            medicationKey,
+            now,
+            now,
+            ...activeValues,
+            userId,
+            scheduleKey,
+          ],
         ),
       ];
       if (schedule)
         statements.push(
           statement(
-            `INSERT OR IGNORE INTO medication_schedules (id,user_id,medication_id,document_id,prescription_id,payload_json,idempotency_key,created_at,updated_at)
+            `INSERT INTO medication_schedules (id,user_id,medication_id,document_id,prescription_id,payload_json,idempotency_key,created_at,updated_at)
         SELECT ?,?,m.id,NULL,NULL,?,?,?,? FROM medications m WHERE m.id=? AND m.user_id=? AND m.idempotency_key=? AND ${active}`,
             [
               id,
@@ -267,8 +276,9 @@ export function medicalRepository(db: D1Database, userId: string) {
             ],
           ),
         );
-      // The schedule uses this attempt's new ID, so a racing retry that loses the
-      // unique medication insert cannot append a schedule to an existing entry.
+      // Reserve both keys even when a manual schedule already uses the suffix.
+      // The schedule references this attempt's new ID so a racing retry cannot
+      // append to an existing entry. An unexpected schedule failure rolls back both.
       await db.batch(statements);
       const saved = await one(
         'SELECT * FROM medications WHERE user_id=? AND idempotency_key=?',

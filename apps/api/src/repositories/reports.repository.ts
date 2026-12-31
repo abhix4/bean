@@ -1,3 +1,4 @@
+import type { DocumentType } from '../../../../packages/shared/src/medical';
 import { drizzle } from 'drizzle-orm/d1';
 import {
   and,
@@ -9,6 +10,7 @@ import {
   or,
   inArray,
   lt,
+  ne,
   count,
   getTableColumns,
 } from 'drizzle-orm';
@@ -38,7 +40,6 @@ export function reportsRepository(binding: D1Database, userId: string) {
     return r;
   };
   const items = async (id: string, runVersion?: number) => {
-    await get(id);
     return db
       .select()
       .from(extractions)
@@ -55,6 +56,35 @@ export function reportsRepository(binding: D1Database, userId: string) {
   return {
     get,
     items,
+    async history(id: string, limit: number, page: number) {
+      const scope = and(eq(extractions.reportId, id), eq(extractions.userId, userId));
+      const order = [desc(extractions.runVersion), asc(extractions.itemIndex)];
+      const pageQuery = <T extends 'id' | 'runVersion'>(column: T) =>
+        db
+          .select({ value: extractions[column] })
+          .from(extractions)
+          .where(scope)
+          .orderBy(...order)
+          .limit(limit)
+          .offset((page - 1) * limit);
+      // Keep peers outside the page for duplicate/conflict warnings, but
+      // never load the JSON and review histories of unrelated runs.
+      const [[total], ids, peers] = await db.batch([
+        db.select({ value: count() }).from(extractions).where(scope),
+        pageQuery('id'),
+        db
+          .select()
+          .from(extractions)
+          .where(and(scope, inArray(extractions.runVersion, pageQuery('runVersion'))))
+          .orderBy(...order),
+      ]);
+      const selected = new Set(ids.map((row) => row.value));
+      return {
+        total: total.value,
+        rows: peers.filter((row) => selected.has(row.id)),
+        peers,
+      };
+    },
     userId,
     async activeAccount() {
       const [u] = await db.select().from(users).where(eq(users.id, userId));
@@ -99,12 +129,53 @@ export function reportsRepository(binding: D1Database, userId: string) {
       fileHash: string;
       pageCount: number;
       dataClass: 'synthetic' | 'real';
+      documentType: DocumentType;
       token: string;
     }) {
       const stamp = now(),
         expires = new Date(Date.now() + 120000).toISOString();
-      await db.run(sql`insert into medical_reports (id,user_id,object_key,original_filename,mime_type,size_bytes,file_hash,page_count,data_class,status,storage_state,processing_token,lease_expires_at,created_at,updated_at)
-    select ${input.id},${userId},${input.objectKey},${input.originalFilename},${input.mimeType},${input.sizeBytes},${input.fileHash},${input.pageCount},${input.dataClass},'uploaded','pending',${input.token},${expires},${stamp},${stamp} from users where id=${userId} and deletion_requested_at is null on conflict(user_id,file_hash) do nothing`);
+      // Reserve both rows atomically. A duplicate upload must never change a
+      // user's existing classification, even when submitted via another route.
+      await binding.batch([
+        binding
+          .prepare(
+            `INSERT INTO medical_reports
+          (id,user_id,object_key,original_filename,mime_type,size_bytes,file_hash,page_count,data_class,
+           status,storage_state,processing_token,lease_expires_at,created_at,updated_at)
+          SELECT ?,?,?,?,?,?,?,?,?,'uploaded','pending',?,?,?,? FROM users
+          WHERE id=? AND deletion_requested_at IS NULL ON CONFLICT(user_id,file_hash) DO NOTHING`,
+          )
+          .bind(
+            input.id,
+            userId,
+            input.objectKey,
+            input.originalFilename,
+            input.mimeType,
+            input.sizeBytes,
+            input.fileHash,
+            input.pageCount,
+            input.dataClass,
+            input.token,
+            expires,
+            stamp,
+            stamp,
+            userId,
+          ),
+        binding
+          .prepare(
+            `INSERT INTO medical_documents
+          (id,user_id,document_type,type_confirmed,created_at,updated_at)
+          SELECT id,user_id,?,?,created_at,updated_at FROM medical_reports
+          WHERE id=? AND user_id=? AND processing_token=?`,
+          )
+          .bind(
+            input.documentType,
+            input.documentType === 'unknown' ? 0 : 1,
+            input.id,
+            userId,
+            input.token,
+          ),
+      ]);
       const [row] = await db
         .select()
         .from(reports)
@@ -197,33 +268,43 @@ export function reportsRepository(binding: D1Database, userId: string) {
         .where(and(owner, eq(reports.id, id), eq(reports.processingToken, token)));
     },
     async recover(id: string) {
-      await get(id);
-      await db
-        .update(reports)
-        .set({
-          status: 'failed',
-          errorCode: 'PROCESSING_INTERRUPTED',
-          processingToken: null,
-          leaseExpiresAt: null,
-          updatedAt: now(),
-        })
-        .where(
-          and(
-            owner,
-            eq(reports.id, id),
-            eq(reports.status, 'processing'),
-            lt(reports.leaseExpiresAt, now()),
-          ),
-        );
-      await db
-        .update(reports)
-        .set({
-          confirmToken: null,
-          confirmExpiresAt: null,
-          errorCode: 'CONFIRMATION_INTERRUPTED',
-          updatedAt: now(),
-        })
-        .where(and(owner, eq(reports.id, id), lt(reports.confirmExpiresAt, now())));
+      const report = await get(id);
+      const stamp = now();
+      const processingExpired =
+        report.status === 'processing' &&
+        report.leaseExpiresAt &&
+        report.leaseExpiresAt < stamp;
+      const confirmationExpired =
+        report.confirmExpiresAt && report.confirmExpiresAt < stamp;
+      if (!processingExpired && !confirmationExpired) return report;
+      if (processingExpired)
+        await db
+          .update(reports)
+          .set({
+            status: 'failed',
+            errorCode: 'PROCESSING_INTERRUPTED',
+            processingToken: null,
+            leaseExpiresAt: null,
+            updatedAt: now(),
+          })
+          .where(
+            and(
+              owner,
+              eq(reports.id, id),
+              eq(reports.status, 'processing'),
+              lt(reports.leaseExpiresAt, now()),
+            ),
+          );
+      if (confirmationExpired)
+        await db
+          .update(reports)
+          .set({
+            confirmToken: null,
+            confirmExpiresAt: null,
+            errorCode: 'CONFIRMATION_INTERRUPTED',
+            updatedAt: now(),
+          })
+          .where(and(owner, eq(reports.id, id), lt(reports.confirmExpiresAt, now())));
       return get(id);
     },
     async claimExtraction(
@@ -234,8 +315,9 @@ export function reportsRepository(binding: D1Database, userId: string) {
       version: string,
       rateLimit: number,
       kind: 'laboratory' | 'classification' | 'prescription' = 'laboratory',
+      snapshot?: Pick<ReportRow, 'status' | 'updatedAt'>,
     ) {
-      await this.recover(id);
+      const previous = snapshot ?? (await this.recover(id));
       const cutoff = new Date(Date.now() - 60000).toISOString(),
         stamp = now();
       const [quota] = await db
@@ -280,15 +362,19 @@ export function reportsRepository(binding: D1Database, userId: string) {
             owner,
             eq(reports.id, id),
             eq(reports.storageState, 'stored'),
-            inArray(reports.status, [
-              'uploaded',
-              'failed',
-              'review_required',
-              'completed',
-            ]),
+            // Keep a stale reader from replacing a newly completed extraction.
+            ne(reports.status, 'processing'),
+            eq(reports.status, previous.status),
+            eq(reports.updatedAt, previous.updatedAt),
+            kind === 'prescription'
+              ? sql`not exists (select 1 from prescriptions where document_id=${id} and user_id=${userId} and state='confirmed')`
+              : undefined,
             isNull(reports.confirmToken),
             sql`not exists (select 1 from prescriptions where document_id=${id} and user_id=${userId} and state like 'confirming:%')`,
             active,
+            kind === 'classification'
+              ? undefined
+              : sql`exists (select 1 from medical_documents where id=${id} and user_id=${userId} and document_type=${kind === 'laboratory' ? 'laboratory_report' : 'prescription'})`,
             kind === 'laboratory'
               ? sql`not exists (select 1 from report_extractions where report_id=${id} and user_id=${userId} and confirmed_lab_result_id is not null)`
               : undefined,
@@ -375,7 +461,7 @@ export function reportsRepository(binding: D1Database, userId: string) {
           sql`select ${sql.join(
             values.map((v) => sql`${v}`),
             sql`, `,
-          )} from medical_reports where id=${id} and user_id=${userId} and processing_token=${token} and status='processing' and storage_state='stored'`,
+          )} from medical_reports where id=${id} and user_id=${userId} and processing_token=${token} and status='processing' and storage_state='stored' and ${active}`,
         );
       });
       // Each insert and the final state transition share a single D1 batch transaction.
@@ -399,6 +485,7 @@ export function reportsRepository(binding: D1Database, userId: string) {
             eq(reports.id, id),
             eq(reports.processingToken, token),
             eq(reports.status, 'processing'),
+            active,
           ),
         );
       if (statements.length) {
@@ -437,7 +524,6 @@ export function reportsRepository(binding: D1Database, userId: string) {
         );
     },
     async item(id: string, extractionId: string) {
-      await get(id);
       const [row] = await db
         .select()
         .from(extractions)
@@ -491,6 +577,8 @@ export function reportsRepository(binding: D1Database, userId: string) {
             owner,
             eq(reports.id, id),
             isNull(reports.confirmToken),
+            eq(reports.runVersion, item.runVersion),
+            inArray(reports.status, ['review_required', 'completed']),
             eq(reports.storageState, 'stored'),
           ),
         );
@@ -540,22 +628,6 @@ export function reportsRepository(binding: D1Database, userId: string) {
         );
       await this.activeAccount();
     },
-    async link(id: string, token: string, extractionId: string, labId: string) {
-      await this.assertConfirmation(id, token);
-      const [row] = await db
-        .update(extractions)
-        .set({ confirmedLabResultId: labId, updatedAt: now() })
-        .where(
-          and(
-            eq(extractions.id, extractionId),
-            eq(extractions.reportId, id),
-            eq(extractions.userId, userId),
-            isNull(extractions.confirmedLabResultId),
-          ),
-        )
-        .returning();
-      return row ?? this.item(id, extractionId);
-    },
     async unlockConfirmation(id: string, token: string, complete: boolean) {
       await db
         .update(reports)
@@ -596,6 +668,7 @@ export function reportsRepository(binding: D1Database, userId: string) {
             owner,
             eq(reports.id, id),
             isNull(reports.confirmToken),
+            eq(reports.storageState, r.storageState),
             or(isNull(reports.processingToken), lt(reports.leaseExpiresAt, now())),
           ),
         )
@@ -609,7 +682,13 @@ export function reportsRepository(binding: D1Database, userId: string) {
       return row;
     },
     async deleteMetadata(id: string, mode: 'keep' | 'delete') {
-      await get(id);
+      const report = await get(id);
+      if (report.storageState !== 'deleting' || report.deletionMode !== mode)
+        throw new AppError(
+          409,
+          'DELETION_MODE_CONFLICT',
+          'Retry with the original deletion choice.',
+        );
       const actions = [];
       if (mode === 'delete')
         actions.push(

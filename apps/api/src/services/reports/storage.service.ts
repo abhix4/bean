@@ -62,7 +62,8 @@ export function safeFilename(name: string) {
       .at(-1)!
       .replace(/[\u0000-\u001f\u007f]/g, '')
       .trim()
-      .slice(0, 180) || 'medical-report'
+      .slice(0, 180)
+      .replace(/[\uD800-\uDBFF]$/, '') || 'medical-report'
   );
 }
 const fail = (code: string, message: string): never => {

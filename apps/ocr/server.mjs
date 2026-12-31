@@ -55,12 +55,21 @@ export function createOcrServer({
       if (!size) return reply(res, 400, { error: { code: 'OCR_EMPTY_FILE' } });
       if (req.aborted || res.destroyed) return;
       const data = await new Promise((resolve, reject) => {
+        // Transfer one dedicated buffer, never a pool shared with other requests.
+        const bytes = new Uint8Array(size);
+        let offset = 0;
+        for (const chunk of chunks) {
+          bytes.set(chunk, offset);
+          offset += chunk.byteLength;
+        }
+        chunks.length = 0;
         worker = new Worker(new URL('./worker.mjs', import.meta.url), {
           workerData: {
-            bytes: new Uint8Array(Buffer.concat(chunks)),
+            bytes,
             mimeType,
             maxPages,
           },
+          transferList: [bytes.buffer],
           resourceLimits: { maxOldGenerationSizeMb: 512 },
         });
         worker.once('message', resolve);
@@ -92,6 +101,11 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
   const token =
     process.env.OCR_SERVICE_TOKEN ||
     (host === '127.0.0.1' ? 'local-development-only' : '');
+  if (
+    !['127.0.0.1', 'localhost', '::1'].includes(host) &&
+    token === 'local-development-only'
+  )
+    throw new Error('A private OCR_SERVICE_TOKEN is required outside loopback.');
   const server = createOcrServer({ token });
   server.requestTimeout = 30000;
   server.listen(Number(process.env.OCR_PORT || 8790), host, () =>

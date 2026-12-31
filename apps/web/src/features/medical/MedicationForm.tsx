@@ -117,7 +117,7 @@ export function MedicineSheet({
       title={record ? 'Edit medicine' : 'Add a medicine'}
       subtitle={
         record
-          ? 'Update the recorded details for this medicine.'
+          ? 'After editing this medicine, verify and save its dose times again in More options.'
           : 'Enter the details from your prescription.'
       }
       onClose={onClose}

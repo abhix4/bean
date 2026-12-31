@@ -1,3 +1,4 @@
+import { knowledgeEndpoint } from './endpoint.ts';
 import { readFileSync, statSync, openSync, readSync, closeSync } from 'node:fs';
 import { hash, hashFile, LocalKnowledge } from './local.ts';
 import {
@@ -23,9 +24,7 @@ async function syncUnlocked(
   token?: string,
   acceptUncertain = false,
 ) {
-  const url = new URL(target);
-  if (url.protocol !== 'https:' && !['127.0.0.1', 'localhost'].includes(url.hostname))
-    throw new Error('USE_HTTPS');
+  const url = knowledgeEndpoint(target);
   const job = local.job(jobId);
   if ((await hashFile(job.source_path)) !== job.source_hash)
     throw new Error('SOURCE_CHECKSUM_MISMATCH');
@@ -41,6 +40,7 @@ async function syncUnlocked(
     const bytes = body instanceof Uint8Array;
     const response = await fetch(new URL(path, base), {
       method,
+      redirect: 'error',
       headers: {
         ...auth,
         ...(bytes
@@ -62,14 +62,19 @@ async function syncUnlocked(
       );
     return result as Record<string, unknown>;
   };
+  // Only the start receipt is shared across attempts. A restored server may
+  // allocate a new session for the same job and origin.
+  let sessionId = '';
+  const operationKey = (operation: string) =>
+    operation === 'start' ? operation : sessionId + ':' + operation;
   const checkpoint = (operation: string) =>
     local.db
       .prepare('SELECT receipt FROM sync WHERE job_id=? AND target=? AND operation=?')
-      .get(jobId, url.origin, operation) as { receipt: string } | undefined;
+      .get(jobId, url.origin, operationKey(operation)) as { receipt: string } | undefined;
   const saved = (operation: string, receipt: unknown) =>
     local.db
       .prepare('INSERT OR REPLACE INTO sync VALUES (?,?,?,?)')
-      .run(jobId, url.origin, operation, JSON.stringify(receipt));
+      .run(jobId, url.origin, operationKey(operation), JSON.stringify(receipt));
   const once = async (operation: string, fn: () => Promise<Record<string, unknown>>) => {
     if (local.job(jobId).cancel) throw new Error('CANCELLED');
     const old = checkpoint(operation);
@@ -106,10 +111,33 @@ async function syncUnlocked(
       expectedArtifacts: files.reduce((n, f) => n + parts(f.file), 0),
       sourceBytes: statSync(job.source_path).size,
     });
+    if (
+      typeof started.sessionId !== 'string' ||
+      !/^[a-f0-9-]{36}$/.test(started.sessionId) ||
+      started.versionId !== job.version_id
+    )
+      throw new Error('INVALID_SYNC_SESSION');
+    const id = started.sessionId;
+    sessionId = id;
     saved('start', started);
-    const id = String(started.sessionId);
     if (![cloudModelIdentity, localModelIdentity].includes(String(started.model)))
       throw new Error('UNSUPPORTED_SERVER_EMBEDDING_IDENTITY');
+    const complete = (result: Record<string, unknown>) => {
+      local.db
+        .prepare(
+          "UPDATE jobs SET state='review_required',error=NULL,updated_at=? WHERE id=? AND cancel=0",
+        )
+        .run(new Date().toISOString(), jobId);
+      return {
+        ...result,
+        versionId: started.versionId,
+        model: started.model,
+        publication:
+          'requires explicit cloud administrator review; no automatic approval',
+      };
+    };
+    if (started.state === 'complete')
+      return complete({ state: 'complete', reviewRequired: true });
     const sendFile = async (
       file: string,
       kind: string,
@@ -193,24 +221,19 @@ async function syncUnlocked(
               saved(`index-${ordinal}`, result);
               break;
             }
+            if (result.uncertain) throw new Error('UNCERTAIN_INDEX_MUTATION');
             if (poll >= 15) throw new Error('VECTOR_VISIBILITY_PENDING_RESUME_SYNC');
             await new Promise((r) => setTimeout(r, 2000));
           }
         }
       }
     }
-    const result = await once('finish', () => call(`sync/${id}/finish`));
-    local.db
-      .prepare(
-        "UPDATE jobs SET state='review_required',error=NULL,updated_at=? WHERE id=? AND cancel=0",
-      )
-      .run(new Date().toISOString(), jobId);
-    return {
-      ...result,
-      versionId: started.versionId,
-      model: started.model,
-      publication: 'requires explicit cloud administrator review; no automatic approval',
-    };
+    const result = await once('finish', async () => {
+      const finished = await call(`sync/${id}/finish`);
+      if (finished.state !== 'complete') throw new Error('SYNC_INCOMPLETE');
+      return finished;
+    });
+    return complete(result);
   } catch (e) {
     const code = e instanceof Error ? e.message : 'SYNC_FAILED';
     local.db
@@ -232,13 +255,7 @@ export async function cloudCommand(
   command: 'cancel' | 'status',
   token?: string,
 ) {
-  const checked = new URL(target);
-  if (
-    checked.protocol !== 'https:' &&
-    !['127.0.0.1', 'localhost'].includes(checked.hostname)
-  )
-    throw new Error('USE_HTTPS');
-  const origin = new URL(target).origin;
+  const origin = knowledgeEndpoint(target).origin;
   const row = local.db
     .prepare("SELECT receipt FROM sync WHERE job_id=? AND target=? AND operation='start'")
     .get(jobId, origin) as { receipt: string } | undefined;
@@ -250,6 +267,8 @@ export async function cloudCommand(
       origin,
     ),
     {
+      redirect: 'error',
+      signal: AbortSignal.timeout(180000),
       method: command === 'cancel' ? 'POST' : 'GET',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     },

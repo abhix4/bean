@@ -1,6 +1,7 @@
+import { migrateKnowledge } from './migrations';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { Hono } from '../../apps/api/node_modules/hono';
 import { knowledgeService } from '../../apps/api/src/services/knowledge/service';
 import {
@@ -31,14 +32,7 @@ async function setup() {
   );
   const db = (await mf.getD1Database('KNOWLEDGE_DB')) as unknown as D1Database;
   const bucket = (await mf.getR2Bucket('KNOWLEDGE_BUCKET')) as unknown as R2Bucket;
-  for (const file of readdirSync('apps/api/knowledge-migrations')
-    .filter((f) => f.endsWith('.sql'))
-    .sort()) {
-    for (const sql of readFileSync(`apps/api/knowledge-migrations/${file}`, 'utf8').split(
-      '--> statement-breakpoint',
-    ))
-      if (sql.trim()) await db.prepare(sql).run();
-  }
+  await migrateKnowledge(db);
   return { db, bucket };
 }
 const metadata: Registration = {
@@ -99,6 +93,51 @@ async function artifact(): Promise<Extraction> {
   };
 }
 describe('knowledge foundation integration', () => {
+  it('bounds D1 queries for a full hybrid retrieval while preserving rank and citations', async () => {
+    const deps = await setup(),
+      index = mockIndex();
+    let queries = 0;
+    const db = {
+      prepare(sql: string) {
+        queries++;
+        return deps.db.prepare(sql);
+      },
+      batch: deps.db.batch.bind(deps.db),
+    } as D1Database;
+    const service = knowledgeService({ ...deps, db, embeddings, vectors: index.store });
+    const id = (await service.register(file(), metadata, 'admin')).version.id;
+    const ex = await artifact();
+    ex.blocks = Array.from({ length: 50 }, (_, i) => ({
+      ...ex.blocks[0],
+      id: 'block-' + i,
+      text: 'Synthetic passage ' + i,
+      headingPath: ['Topic ' + i],
+    }));
+    await service.ingest(id, ex);
+    await service.verify(id);
+    await service.publish(id, 'admin', 'Reviewed synthetic passages');
+    queries = 0;
+    const report = await service.searchReport('Synthetic', 10, { mode: 'hybrid' });
+    expect(report.debug.candidates).toHaveLength(50);
+    expect(report.results).toHaveLength(10);
+    expect(report.results.every((r) => r.contextSource?.documentVersionId === id)).toBe(
+      true,
+    );
+    expect(report.results.map((r) => r.chunkId)).toEqual(
+      report.debug.candidates.slice(0, 10).map((c) => c.id),
+    );
+    expect(queries).toBeLessThanOrEqual(4);
+    const sources = report.results.flatMap((r) => [r.source, r.contextSource!]);
+    queries = 0;
+    expect(await service.eligible(sources)).toBe(true);
+    expect(queries).toBe(1);
+    expect(
+      await service.eligible([...sources, { ...sources[0], version: 'wrong' }]),
+    ).toBe(false);
+    expect(await service.eligible([])).toBe(false);
+    await service.retire(id);
+    expect(await service.eligible(sources)).toBe(false);
+  }, 30000);
   it('validates FTS triggers, idempotent backfill, dates, expansion, alternate citations and HTTP configuration', async () => {
     const deps = await setup(),
       index = mockIndex();
@@ -324,7 +363,22 @@ describe('knowledge foundation integration', () => {
     const first = (await service.register(file(), metadata, 'admin')).version.id;
     await service.ingest(first, await artifact());
     await service.verify(first);
-    await service.publish(first, 'admin', 'Reviewed synthetic source version one');
+    const reviews = await Promise.allSettled([
+      service.publish(first, 'admin', 'Reviewed synthetic source version one'),
+      service.publish(first, 'second-admin', 'Concurrent review of synthetic fixture'),
+    ]);
+    expect(reviews.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(reviews.find((r) => r.status === 'rejected')?.reason).toMatchObject({
+      code: 'REVIEW_NOT_READY',
+    });
+    expect(
+      await deps.db
+        .prepare(
+          'SELECT COUNT(*) AS n FROM knowledge_reviews WHERE document_version_id=?',
+        )
+        .bind(first)
+        .first(),
+    ).toMatchObject({ n: 1 });
     const second = (
       await service.register(file(), { ...metadata, version: 'two' }, 'admin')
     ).version.id;

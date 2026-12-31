@@ -1,8 +1,10 @@
+import { migratePatientFixture } from '../../apps/api/tests/migrations';
+import { migrateKnowledge } from './migrations';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { it, expect } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fixturePdf, metadata } from './studio-fixture';
@@ -67,22 +69,9 @@ it('registers a PDF through the actual Worker runtime, not Node Hono dispatch', 
   );
   try {
     const patientDb = await mf.getD1Database('DB');
-    for (const file of readdirSync('apps/api/migrations')
-      .filter((f) => f.endsWith('.sql'))
-      .sort())
-      for (const sql of readFileSync('apps/api/migrations/' + file, 'utf8').split(
-        '--> statement-breakpoint',
-      ))
-        if (sql.trim()) await patientDb.prepare(sql).run();
+    await migratePatientFixture(patientDb);
     const db = await mf.getD1Database('KNOWLEDGE_DB');
-    for (const file of readdirSync('apps/api/knowledge-migrations')
-      .filter((f) => f.endsWith('.sql'))
-      .sort())
-      for (const sql of readFileSync(
-        'apps/api/knowledge-migrations/' + file,
-        'utf8',
-      ).split('--> statement-breakpoint'))
-        if (sql.trim()) await db.prepare(sql).run();
+    await migrateKnowledge(db);
     const form = new FormData();
     form.set(
       'file',

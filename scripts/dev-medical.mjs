@@ -88,6 +88,7 @@ launch(
     '-m',
     'uvicorn',
     'app.main:app',
+    '--no-access-log',
     '--host',
     parserUrl.hostname,
     '--port',

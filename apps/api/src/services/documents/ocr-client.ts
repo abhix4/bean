@@ -40,8 +40,21 @@ export async function readDocument(
     );
   let response: Response;
   try {
-    response = await fetch(env.OCR_SERVICE_URL.replace(/\/$/, '') + '/ocr', {
+    const url = new URL(env.OCR_SERVICE_URL);
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    if (
+      (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash ||
+      (!local && env.OCR_SERVICE_TOKEN === 'local-development-only')
+    ) {
+      throw new Error('Invalid OCR service configuration');
+    }
+    response = await fetch(url.href.replace(/\/$/, '') + '/ocr', {
       method: 'POST',
+      redirect: 'error',
       headers: {
         'Content-Type': input.mimeType,
         Authorization: 'Bearer ' + env.OCR_SERVICE_TOKEN,

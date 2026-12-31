@@ -10,7 +10,7 @@ import {
   documentTypeSchema,
 } from '../../../../packages/shared/src/medical';
 import { reportConfig } from '../services/reports/storage.service';
-import { AppError } from '../utils/errors';
+import { originalFile, parseUpload } from './document-file';
 const id = z.string().uuid();
 const consent = z
   .object({ consent: z.literal(true), password: z.string().max(1024).optional() })
@@ -33,41 +33,12 @@ export function createMedicalRoutes(override?: DocumentProcessor) {
     return c.json(await docs(c).list(q.limit, q.page));
   });
   routes.post('/documents', async (c) => {
-    if (!c.req.header('Content-Type')?.toLowerCase().startsWith('multipart/form-data;'))
-      throw new AppError(415, 'INVALID_UPLOAD_TYPE', 'Use multipart/form-data.');
-    const form = await c.req.formData(),
-      keys = [...form.keys()];
-    if (
-      keys.some(
-        (k) =>
-          !['file', 'dataClass', 'documentType', 'password'].includes(k) ||
-          form.getAll(k).length !== 1,
-      )
-    )
-      throw new AppError(
-        400,
-        'INVALID_UPLOAD',
-        'Provide one document and its classification.',
-      );
-    const file = form.get('file');
-    if (!(file instanceof File))
-      throw new AppError(400, 'FILE_REQUIRED', 'Choose a medical document.');
-    if (file.size > reportConfig(c.env).maxBytes)
-      throw new AppError(
-        413,
-        'FILE_TOO_LARGE',
-        'This document exceeds the upload limit.',
-      );
-    const result = await docs(c).upload(
-      file,
-      z.enum(['synthetic', 'real']).parse(form.get('dataClass')),
-      documentTypeSchema.parse(form.get('documentType') ?? 'unknown'),
-      z
-        .string()
-        .max(1024)
-        .optional()
-        .parse(form.get('password') ?? undefined),
+    const { file, dataClass, documentType, password } = await parseUpload(
+      c.req,
+      reportConfig(c.env).maxBytes,
+      'document',
     );
+    const result = await docs(c).upload(file, dataClass, documentType, password);
     return c.json(
       { data: result.document, duplicate: result.duplicate },
       result.duplicate ? 200 : 201,
@@ -93,18 +64,7 @@ export function createMedicalRoutes(override?: DocumentProcessor) {
     });
   });
   routes.get('/documents/:id/file', async (c) => {
-    const { report, object } = await docs(c).file(id.parse(c.req.param('id')));
-    return new Response(object.body, {
-      headers: {
-        'Content-Type': report.mimeType,
-        'Content-Length': String(object.size),
-        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(report.originalFilename)}`,
-        'Cache-Control': 'private, no-store',
-        'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': "default-src 'none'; sandbox",
-        'Cross-Origin-Resource-Policy': 'same-origin',
-      },
-    });
+    return originalFile(await docs(c).file(id.parse(c.req.param('id'))));
   });
   for (const operation of ['classify', 'extract'] as const)
     routes.post('/documents/:id/' + operation, async (c) => {
@@ -255,6 +215,10 @@ export function createMedicalRoutes(override?: DocumentProcessor) {
         from: z.iso.datetime({ offset: true }).optional(),
         to: z.iso.datetime({ offset: true }).optional(),
       })
+      .refine(
+        (q) => !q.from || !q.to || Date.parse(q.from) <= Date.parse(q.to),
+        'from must not follow to',
+      )
       .parse(c.req.query());
     const where: string[] = [],
       values: unknown[] = [];
@@ -263,11 +227,11 @@ export function createMedicalRoutes(override?: DocumentProcessor) {
       values.push(q.medicationId);
     }
     if (q.from) {
-      where.push("json_extract(payload_json,'$.occurredAt')>=?");
+      where.push("julianday(json_extract(payload_json,'$.occurredAt'))>=julianday(?)");
       values.push(q.from);
     }
     if (q.to) {
-      where.push("json_extract(payload_json,'$.occurredAt')<=?");
+      where.push("julianday(json_extract(payload_json,'$.occurredAt'))<=julianday(?)");
       values.push(q.to);
     }
     return c.json(

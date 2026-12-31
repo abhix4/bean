@@ -1,6 +1,6 @@
 import { beforeAll, afterAll, beforeEach, describe, it, expect, vi } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { readdirSync, readFileSync } from 'node:fs';
+import { migratePatientFixture } from './migrations';
 import { Hono } from 'hono';
 import { reportService } from '../src/services/reports/report.service';
 import {
@@ -48,13 +48,7 @@ beforeAll(async () => {
   );
   db = (await mf.getD1Database('DB')) as unknown as D1Database;
   bucket = (await mf.getR2Bucket('REPORTS_BUCKET')) as unknown as R2Bucket;
-  for (const file of readdirSync('apps/api/migrations')
-    .filter((f) => f.endsWith('.sql'))
-    .sort())
-    for (const statement of readFileSync('apps/api/migrations/' + file, 'utf8').split(
-      '--> statement-breakpoint',
-    ))
-      await db.prepare(statement).run();
+  await migratePatientFixture(db);
 }, 30000);
 afterAll(async () => {
   await mf?.dispose();
@@ -433,6 +427,25 @@ describe('V1.1 report pipeline with private local R2 and real D1', () => {
     const retry = await service.confirm(report.id, body);
     expect(retry.saved[0]).toMatchObject({ alreadyConfirmed: true, deleted: true });
     expect(await labs.list()).toHaveLength(0);
+  });
+  it('rejects a stale claim after a different extraction finished', async () => {
+    const report = await uploaded();
+    const repo = reportsRepository(db, alice);
+    const snapshot = await repo.get(report.id);
+    await service.extract(report.id, true);
+    await expect(
+      repo.claimExtraction(
+        report.id,
+        'stale',
+        60000,
+        'synthetic-model',
+        'v1',
+        5,
+        'classification',
+        snapshot,
+      ),
+    ).rejects.toMatchObject({ code: 'EXTRACTION_CONFLICT' });
+    expect((await repo.get(report.id)).status).toBe('review_required');
   });
   it('blocks concurrent extraction and recovers interrupted processing', async () => {
     const report = await uploaded(),
@@ -867,4 +880,128 @@ describe('deterministic report validation', () => {
       expect.arrayContaining(['DUPLICATE_MEASUREMENT', 'CONFLICTING_MEASUREMENTS']),
     );
   });
+});
+
+it('keeps cross-page warnings within their extraction run', async () => {
+  const target = reportService(env, alice, async () =>
+    standardExtraction([{ ...standardItem }, { ...standardItem }]),
+  );
+  const report = await uploaded(target);
+  await target.extract(report.id, true);
+  await service.extract(report.id, true);
+  const first = await target.extractions(report.id, 2, 1, true);
+  expect(first.meta).toMatchObject({ total: 3, hasMore: true });
+  expect(first.data.map((row) => row.runVersion)).toEqual([2, 1]);
+  expect(first.data[0].warnings.map((w) => w.code)).not.toContain(
+    'DUPLICATE_MEASUREMENT',
+  );
+  expect(first.data[1].warnings.map((w) => w.code)).toContain('DUPLICATE_MEASUREMENT');
+  const second = await target.extractions(report.id, 2, 2, true);
+  expect(second.data).toHaveLength(1);
+  expect(second.data[0].id).not.toBe(first.data[1].id);
+  expect(second.data[0].warnings.map((w) => w.code)).toContain('DUPLICATE_MEASUREMENT');
+  expect((await target.extractions(report.id, 2, 3, true)).data).toEqual([]);
+});
+
+it('rejects conflicting classifications on identical bytes', async () => {
+  const source = await file();
+  await service.upload(source, 'synthetic');
+  const enabled = reportService(
+    { ...env, REPORTS_REAL_DATA_ENABLED: 'true' },
+    alice,
+    extractor,
+  );
+  await expect(enabled.upload(source, 'real')).rejects.toMatchObject({
+    code: 'DATA_CLASS_CONFLICT',
+  });
+});
+
+it('commits the document type with the report and leaves it alone on duplicate uploads', async () => {
+  const source = await file();
+  const { report } = await service.upload(source, 'synthetic', undefined, 'prescription');
+  const duplicate = await service.upload(source, 'synthetic');
+  expect(duplicate.duplicate).toBe(true);
+  const row = await db
+    .prepare(
+      'SELECT user_id,document_type,type_confirmed FROM medical_documents WHERE id=?',
+    )
+    .bind(report.id)
+    .first();
+  expect(row).toEqual({
+    user_id: alice,
+    document_type: 'prescription',
+    type_confirmed: 1,
+  });
+  expect((await service.list(10, 1)).meta.total).toBe(0);
+});
+
+it('rejects duplicate fields, malformed multipart and extraneous document fields', async () => {
+  const app = routes(alice);
+  const bad = await app.request(
+    '/api/reports',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'multipart/form-data; boundary=absent' },
+      body: 'invalid',
+    },
+    env,
+  );
+  expect(bad.status).toBe(400);
+  for (const key of ['password', 'documentType']) {
+    const form = new FormData();
+    form.set('file', await file());
+    form.set('dataClass', 'synthetic');
+    form.set('password', 'private');
+    form.append(key, 'private');
+    const response = await app.request(
+      '/api/reports',
+      { method: 'POST', body: form },
+      env,
+    );
+    expect(response.status).toBe(400);
+    expect(await response.text()).not.toContain('private');
+  }
+});
+
+it('rolls back the whole selection if the second link fails and preserves retry order', async () => {
+  const target = reportService(env, alice, async () =>
+    standardExtraction([
+      { ...standardItem },
+      { ...standardItem, biomarker: 'Verified marker' },
+    ]),
+  );
+  const report = await uploaded(target);
+  await target.extract(report.id, true);
+  const rows = (await target.extractions(report.id, 10, 1)).data;
+  for (const row of rows)
+    await target.review(report.id, row.id, { revision: 0, reviewStatus: 'accepted' });
+  const body = {
+    extractionIds: rows.map((row) => row.id).reverse(),
+    confirm: true,
+    acknowledgeWarnings: true,
+  };
+  await db.exec(
+    "CREATE TRIGGER fail_second_link BEFORE UPDATE OF confirmed_lab_result_id ON report_extractions WHEN OLD.item_index=1 BEGIN SELECT RAISE(ABORT,'synthetic_failure'); END;",
+  );
+  try {
+    await expect(target.confirm(report.id, body)).rejects.toThrow();
+    expect(await healthService(repository(db, alice)).labs.list()).toHaveLength(0);
+    expect(
+      (await target.extractions(report.id, 10, 1)).data.map(
+        (row) => row.confirmedLabResultId,
+      ),
+    ).toEqual([null, null]);
+  } finally {
+    await db.exec('DROP TRIGGER fail_second_link;');
+  }
+  const confirmed = await target.confirm(report.id, body);
+  expect(confirmed.completed).toBe(true);
+  expect(confirmed.saved.map((row) => row.record?.marker)).toEqual([
+    'Verified marker',
+    'Creatinine',
+  ]);
+  expect(
+    (await target.confirm(report.id, body)).saved.every((row) => row.alreadyConfirmed),
+  ).toBe(true);
+  expect(await healthService(repository(db, alice)).labs.list()).toHaveLength(2);
 });

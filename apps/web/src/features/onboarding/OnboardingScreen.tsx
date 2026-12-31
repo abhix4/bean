@@ -8,7 +8,7 @@ import { SearchSelect } from '../../ui/SearchPicker';
 import { LabMarkerSelection } from '../profile/LabMarkerSelection';
 import { profileDefaults } from '../profile/defaults';
 import { ckdStageOptions, genderOptions } from '../profile/profile-options';
-import { api } from '../records/client';
+import { data as api } from '../../api';
 import type { OnboardingIdentity } from './OnboardingGate';
 import './onboarding.css';
 

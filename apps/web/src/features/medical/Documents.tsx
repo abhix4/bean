@@ -43,6 +43,11 @@ export function Documents({
         onOpenLabs={onOpenLabs}
       />
     );
+  const matches = list.result?.data.filter(
+    (doc) =>
+      doc.originalFilename.toLowerCase().includes(search.toLowerCase()) &&
+      (filter === 'all' || doc.documentType === filter),
+  );
   return (
     <>
       <div className="document-intro">
@@ -65,7 +70,7 @@ export function Documents({
             className="bean-medical-card"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!file) return;
+              if (!file || (!synthetic && !list.result?.config.realDataEnabled)) return;
               void action.run(async () => {
                 const form = new FormData();
                 form.set('file', file);
@@ -79,6 +84,8 @@ export function Documents({
                   }>('documents', { method: 'POST', body: form });
                   setSelected(result.data.id);
                   setFile(null);
+                  setType('unknown');
+                  setSynthetic(false);
                 } finally {
                   setPassword('');
                 }
@@ -95,6 +102,7 @@ export function Documents({
                 required
                 disabled={action.busy}
                 onChange={(e) => {
+                  setSynthetic(false);
                   setFile(e.target.files?.[0] ?? null);
                   setPassword('');
                 }}
@@ -192,48 +200,35 @@ export function Documents({
         ))}
       </div>
       <Loading state={list} />
-      {!list.loading &&
-        !!list.result?.data.length &&
-        !list.result.data.some(
-          (doc) =>
-            doc.originalFilename.toLowerCase().includes(search.toLowerCase()) &&
-            (filter === 'all' || doc.documentType === filter),
-        ) && <Empty>No documents match this filter on this page.</Empty>}
+      {!list.loading && !!list.result?.data.length && !matches?.length && (
+        <Empty>No documents match this filter on this page.</Empty>
+      )}
       {!list.loading && !list.error && !list.result?.data.length && (
         <Empty>
           No medical documents yet. Upload a prescription or note to get started.
         </Empty>
       )}
-      {list.result?.data
-        .filter(
-          (doc) =>
-            doc.originalFilename.toLowerCase().includes(search.toLowerCase()) &&
-            (filter === 'all' || doc.documentType === filter),
-        )
-        .map((doc) => (
-          <button
-            className="bean-medical-list-card"
-            key={doc.id}
-            onClick={() => setSelected(doc.id)}
-          >
-            <FileText size={19} />
-            <span>
-              <strong>{doc.originalFilename}</strong>
-              <small>
-                {documentLabel(doc.documentType)}
-                {!doc.typeConfirmed && doc.documentType !== 'unknown'
-                  ? ' · Suggested'
-                  : ''}
-                <br />
-                {doc.createdAt.slice(0, 10)}
-                {doc.prescriptionId
-                  ? ' · ' +
-                    (doc.reportStatus === 'completed' ? 'Saved' : 'Ready to review')
-                  : ''}
-              </small>
-            </span>
-          </button>
-        ))}
+      {matches?.map((doc) => (
+        <button
+          className="bean-medical-list-card"
+          key={doc.id}
+          onClick={() => setSelected(doc.id)}
+        >
+          <FileText size={19} />
+          <span>
+            <strong>{doc.originalFilename}</strong>
+            <small>
+              {documentLabel(doc.documentType)}
+              {!doc.typeConfirmed && doc.documentType !== 'unknown' ? ' · Suggested' : ''}
+              <br />
+              {doc.createdAt.slice(0, 10)}
+              {doc.prescriptionId
+                ? ' · ' + (doc.reportStatus === 'completed' ? 'Saved' : 'Ready to review')
+                : ''}
+            </small>
+          </span>
+        </button>
+      ))}
       {list.result && (
         <Pages page={page} setPage={setPage} hasMore={list.result.meta.hasMore} />
       )}

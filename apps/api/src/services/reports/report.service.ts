@@ -1,3 +1,5 @@
+import type { DocumentType } from '../../../../../packages/shared/src/medical';
+import { extractionInput, requireAllowedData, untilAborted } from './extraction-input';
 import { hasModelCredentials } from '../../agent/provider';
 import { medicalRepository } from '../../repositories/medical.repository';
 import { applyTestContext } from './test-context';
@@ -17,7 +19,6 @@ import {
 import { repository } from '../../repositories/health';
 import { healthService, publicRecord } from '../health';
 import { AppError } from '../../utils/errors';
-import { biomarkerSchema, validLabUnit } from '../../../../../packages/shared/src';
 import {
   reportExtractionSchema,
   reviewPatchSchema,
@@ -90,44 +91,50 @@ function dto(row: ReportRow): ReportDto {
     documentWarnings: JSON.parse(row.documentWarnings),
   };
 }
-export function extractionDto(
-  row: ExtractionRow,
-  report: ReportRow,
-  all: ExtractionRow[],
-): ExtractionDto {
-  const original = JSON.parse(row.originalJson) as ExtractedMeasurement,
-    effective = effectiveMeasurement(row.originalJson, row.correctionsJson);
-  const effectiveAll = all.map((v) =>
-    v.id === row.id ? effective : effectiveMeasurement(v.originalJson, v.correctionsJson),
-  );
-  const warnings = validateExtraction(
-    effective,
-    original,
-    report.pageCount,
-    effectiveAll.filter((v) => v !== effective),
-  );
-  if (
-    report.reportDate &&
-    effective.measurementDate &&
-    /^\d{4}-\d{2}-\d{2}$/.test(report.reportDate) &&
-    effective.measurementDate.slice(0, 10) > report.reportDate
-  )
-    warnings.push({
-      code: 'DATE_AFTER_REPORT',
-      message: 'The measurement date is after the report date. Verify both dates.',
-      blocking: false,
-    });
-  return {
-    id: row.id,
-    reportId: row.reportId,
-    runVersion: row.runVersion,
-    original,
-    effective,
-    reviewStatus: row.reviewStatus,
-    revision: row.revision,
-    warnings,
-    confirmedLabResultId: row.confirmedLabResultId,
-    corrected: row.correctionsJson !== '{}',
+// Parse each row once per read. A page may span multiple runs, and warnings
+// must compare only against peers in the same run, including off-page peers.
+function extractionReader(report: ReportRow, rows: ExtractionRow[]) {
+  const effectiveById = new Map<string, ExtractedMeasurement>();
+  const runs = new Map<number, ExtractedMeasurement[]>();
+  for (const row of rows) {
+    const effective = effectiveMeasurement(row.originalJson, row.correctionsJson);
+    effectiveById.set(row.id, effective);
+    const peers = runs.get(row.runVersion) ?? [];
+    peers.push(effective);
+    runs.set(row.runVersion, peers);
+  }
+  return (row: ExtractionRow): ExtractionDto => {
+    const original = JSON.parse(row.originalJson) as ExtractedMeasurement;
+    const effective = effectiveById.get(row.id)!;
+    const warnings = validateExtraction(
+      effective,
+      original,
+      report.pageCount,
+      runs.get(row.runVersion),
+    );
+    if (
+      report.reportDate &&
+      effective.measurementDate &&
+      /^\d{4}-\d{2}-\d{2}$/.test(report.reportDate) &&
+      effective.measurementDate.slice(0, 10) > report.reportDate
+    )
+      warnings.push({
+        code: 'DATE_AFTER_REPORT',
+        message: 'The measurement date is after the report date. Verify both dates.',
+        blocking: false,
+      });
+    return {
+      id: row.id,
+      reportId: row.reportId,
+      runVersion: row.runVersion,
+      original,
+      effective,
+      reviewStatus: row.reviewStatus,
+      revision: row.revision,
+      warnings,
+      confirmedLabResultId: row.confirmedLabResultId,
+      corrected: row.correctionsJson !== '{}',
+    };
   };
 }
 export function reportService(
@@ -138,14 +145,6 @@ export function reportService(
   const repo = reportsRepository(env.DB, userId),
     health = healthService(repository(env.DB, userId)),
     config = reportConfig(env);
-  const requireClass = (dataClass: string) => {
-    if (dataClass !== 'synthetic' && !config.realDataEnabled)
-      throw new AppError(
-        403,
-        'SYNTHETIC_ONLY',
-        'This prototype accepts synthetic reports only. Real-patient processing requires privacy review and explicit server configuration.',
-      );
-  };
   async function removeReport(id: string, mode: 'keep' | 'delete') {
     const report = await repo.beginDelete(id, mode);
     try {
@@ -183,43 +182,17 @@ export function reportService(
           'This extraction attempt is no longer active.',
         );
       const report = await repo.get(id);
-      const object = await privateBucket(env).get(report.objectKey);
-      if (!object || object.size !== report.sizeBytes || object.size > config.maxBytes)
-        throw new AppError(
-          422,
-          'FILE_CHANGED',
-          'The stored report is missing or changed. Upload a fresh copy.',
-        );
-      const bytes = new Uint8Array(await object.arrayBuffer());
-      stage = 'validate_file';
-      const checked = await validateReportFile(bytes, report.mimeType, env, {
-        password,
-        prepareForExtraction: true,
+      const input = await extractionInput(report, env, abort, password, () => {
+        stage = 'validate_file';
       });
-      if (checked.fileHash !== report.fileHash)
-        throw new AppError(
-          422,
-          'FILE_CHANGED',
-          'The stored report does not match its upload.',
-        );
       stage = 'model';
       const extraction = (override ?? createReportExtractor(env))({
-        bytes: checked.processingBytes ?? bytes,
-        mimeType: report.mimeType,
-        signal: abort,
-        pageCount: report.pageCount,
+        ...input,
         onStage: (value) => {
           stage = value;
         },
       });
-      const interrupted = new Promise<never>((_, reject) => {
-        if (abort.aborted) reject(new Error('REPORT_ABORTED'));
-        else
-          abort.addEventListener('abort', () => reject(new Error('REPORT_ABORTED')), {
-            once: true,
-          });
-      });
-      const output = await Promise.race([extraction, interrupted]);
+      const output = await untilAborted(extraction, abort);
       stage = 'validate_output';
       const result = applyTestContext(reportExtractionSchema.parse(output));
       result.items = result.items.map(sanitizeAdvisorySuggestions);
@@ -259,9 +232,14 @@ export function reportService(
   }
   return {
     config,
-    async upload(file: File, dataClass: 'synthetic' | 'real', password?: string) {
+    async upload(
+      file: File,
+      dataClass: 'synthetic' | 'real',
+      password?: string,
+      documentType: DocumentType = 'laboratory_report',
+    ) {
       await repo.activeAccount();
-      requireClass(dataClass);
+      requireAllowedData(dataClass, env);
       const bucket = privateBucket(env);
       if (file.size > config.maxBytes)
         throw new AppError(
@@ -279,9 +257,16 @@ export function reportService(
         originalFilename: safeFilename(file.name),
         sizeBytes: bytes.length,
         dataClass,
+        documentType,
         token,
         ...validated,
       });
+      if (report.dataClass !== dataClass)
+        throw new AppError(
+          409,
+          'DATA_CLASS_CONFLICT',
+          'This file already exists under another data classification.',
+        );
       if (report.id !== newId) {
         if (report.storageState === 'stored')
           return { report: dto(report), duplicate: true };
@@ -364,7 +349,7 @@ export function reportService(
           'Explicit consent is required before sending document contents to the selected AI provider.',
         );
       await repo.activeAccount();
-      const before = await repo.get(id);
+      const before = await repo.recover(id);
       const document = await medicalRepository(env.DB, userId).document(id);
       if (document.document_type !== 'laboratory_report')
         throw new AppError(
@@ -372,7 +357,7 @@ export function reportService(
           'DOCUMENT_TYPE_MISMATCH',
           'Use Medical documents to classify and extract this document with the appropriate extractor.',
         );
-      requireClass(before.dataClass);
+      requireAllowedData(before.dataClass, env);
       privateBucket(env);
       if (!override && !hasModelCredentials(env))
         throw new AppError(
@@ -388,6 +373,8 @@ export function reportService(
           config.model,
           EXTRACTION_VERSION,
           config.extractionsPerMinute,
+          'laboratory',
+          before,
         );
       if (env.DOCUMENT_JOBS && !password) {
         try {
@@ -420,21 +407,22 @@ export function reportService(
       return executeExtraction(id, token, undefined, undefined, attempts);
     },
     async extractions(id: string, limit: number, page: number, history = false) {
-      const report = await repo.recover(id),
-        all = await repo.items(id, history ? undefined : report.runVersion);
+      const report = await repo.recover(id);
+      const current = history ? undefined : await repo.items(id, report.runVersion);
+      const { rows, peers, total } = current
+        ? {
+            rows: current.slice((page - 1) * limit, page * limit),
+            peers: current,
+            total: current.length,
+          }
+        : await repo.history(id, limit, page);
       return {
-        data: all.slice((page - 1) * limit, page * limit).map((row) =>
-          extractionDto(
-            row,
-            report,
-            all.filter((v) => v.runVersion === row.runVersion),
-          ),
-        ),
+        data: rows.map(extractionReader(report, peers)),
         meta: {
           page,
           limit,
-          total: all.length,
-          hasMore: page * limit < all.length,
+          total,
+          hasMore: page * limit < total,
           runVersion: report.runVersion,
         },
       };
@@ -459,7 +447,10 @@ export function reportService(
       const corrections = { ...JSON.parse(row.correctionsJson), ...patch.corrections };
       const next = { ...row, correctionsJson: JSON.stringify(corrections) };
       const all = await repo.items(id, report.runVersion),
-        candidate = extractionDto(next, report, all);
+        candidate = extractionReader(
+          report,
+          all.map((v) => (v.id === next.id ? next : v)),
+        )(next);
       if (
         (patch.reviewStatus === 'accepted' || patch.reviewStatus === 'corrected') &&
         candidate.warnings.some((w) => w.blocking)
@@ -489,7 +480,11 @@ export function reportService(
         reviewStatus,
         validationWarnings: JSON.stringify(candidate.warnings),
       });
-      return extractionDto(updated, report, all);
+      return {
+        ...candidate,
+        reviewStatus: updated.reviewStatus,
+        revision: updated.revision,
+      };
     },
     async confirm(id: string, input: unknown) {
       await repo.activeAccount();
@@ -499,15 +494,17 @@ export function reportService(
       let complete = false;
       try {
         const all = await repo.items(id, report.runVersion),
+          read = extractionReader(report, all),
+          byId = new Map(all.map((row) => [row.id, row])),
           selected = [...new Set(body.extractionIds)].map((itemId) => {
-            const row = all.find((v) => v.id === itemId);
+            const row = byId.get(itemId);
             if (!row) throw new AppError(404, 'NOT_FOUND', 'Record not found');
             return row;
           });
         // Validate every selected item before starting any write.
         for (const row of selected) {
           if (row.confirmedLabResultId) continue;
-          const item = extractionDto(row, report, all);
+          const item = read(row);
           if (
             !['accepted', 'corrected'].includes(row.reviewStatus) ||
             item.warnings.some((w) => w.blocking)
@@ -525,64 +522,41 @@ export function reportService(
             );
         }
         const profile = await health.profile();
-        const saved = [];
-        for (const row of selected) {
-          await repo.assertConfirmation(id, token);
-          if (row.confirmedLabResultId) {
-            try {
-              saved.push({
+        const pending = selected
+          .filter((row) => !row.confirmedLabResultId)
+          .map((row) => {
+            const value = effectiveMeasurement(row.originalJson, row.correctionsJson);
+            const measuredAt = z.iso.date().safeParse(value.measurementDate).success
+              ? localMidnight(value.measurementDate!, profile.timezone || 'UTC')
+              : new Date(value.measurementDate!).toISOString();
+            return {
+              input: {
+                marker: value.biomarker,
+                value: value.numericValue,
+                unit: value.originalUnit ?? '',
+                measuredAt,
+                notes:
+                  'Imported from a user-reviewed report. Measurement date/time was confirmed by the user.',
+              },
+              source: {
                 extractionId: row.id,
-                record: publicRecord(await health.labs.get(row.confirmedLabResultId)),
-                alreadyConfirmed: true,
-              });
-            } catch (error) {
-              if (error instanceof AppError && error.status === 404)
-                saved.push({
-                  extractionId: row.id,
-                  record: null,
-                  alreadyConfirmed: true,
-                  deleted: true,
-                });
-              else throw error;
-            }
-            continue;
-          }
-          const value = effectiveMeasurement(row.originalJson, row.correctionsJson);
-          const marker = biomarkerSchema.parse(value.biomarker);
-          if (!validLabUnit(marker, value.originalUnit ?? ''))
-            throw new AppError(
-              422,
-              'UNSUPPORTED_UNIT',
-              'Confirm a supported original unit.',
-            );
-          const measuredAt = z.iso.date().safeParse(value.measurementDate).success
-            ? localMidnight(value.measurementDate!, profile.timezone || 'UTC')
-            : new Date(value.measurementDate!).toISOString();
-          const record = await health.labs.importConfirmed(
-            {
-              marker,
-              value: value.numericValue!,
-              unit: value.originalUnit ?? '',
-              measuredAt,
-              notes:
-                'Imported from a user-reviewed report. Measurement date/time was confirmed by the user.',
-            },
-            'report-import:' + row.id,
-            {
-              reportId: id,
-              extractionId: row.id,
-              sourcePage: value.sourcePage,
-              specimenType: value.specimenType,
-              sourceMedicalDate: value.measurementDate?.slice(0, 10) ?? null,
-              confirmationToken: token,
-            },
-          );
-          saved.push({
-            extractionId: row.id,
-            record: publicRecord(record),
-            alreadyConfirmed: false,
+                sourcePage: value.sourcePage,
+                specimenType: value.specimenType,
+                sourceMedicalDate: value.measurementDate?.slice(0, 10) ?? null,
+              },
+            };
           });
-        }
+        await repo.assertConfirmation(id, token);
+        const records = await health.labs.importConfirmed(id, token, pending);
+        const saved = selected.map((row) => {
+          const record = records.get(row.id);
+          return {
+            extractionId: row.id,
+            record: record ? publicRecord(record) : null,
+            alreadyConfirmed: !!row.confirmedLabResultId,
+            ...(!record ? { deleted: true } : {}),
+          };
+        });
         const remaining = await repo.items(id, report.runVersion);
         complete = remaining.every(
           (row) => row.confirmedLabResultId || row.reviewStatus === 'rejected',

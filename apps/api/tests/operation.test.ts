@@ -49,7 +49,9 @@ it('attaches a reference and safe upload stage to unexpected failures', async ()
     const app = new Hono<{ Variables: { knowledgeUploadStage: string } }>();
     app.get('/upload', (c) => {
       c.set('knowledgeUploadStage', 'validate_metadata');
-      throw new TypeError('private source content');
+      throw new TypeError(
+        'private source content\n    at get (/private/PatientRecord.ts:42:8)',
+      );
     });
     app.onError(handleError);
     const response = await app.request('/upload');
@@ -64,6 +66,7 @@ it('attaches a reference and safe upload stage to unexpected failures', async ()
     });
     expect(JSON.stringify(body)).not.toContain('private source');
     expect(JSON.stringify(log.mock.calls)).not.toContain('private source');
+    expect(JSON.stringify(log.mock.calls)).not.toContain('PatientRecord');
   } finally {
     log.mockRestore();
   }

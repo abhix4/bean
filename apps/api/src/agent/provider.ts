@@ -17,6 +17,35 @@ export function hasModelCredentials(config: ModelConfig) {
 export function documentModelName(config: ModelConfig) {
   return config.GEMINI_REPORT_MODEL || 'gemini-3.5-flash-lite';
 }
+function geminiGateway(value?: string) {
+  const root = value?.trim();
+  if (!root) return;
+  const invalid = new AppError(
+    503,
+    'INVALID_AI_GATEWAY',
+    'Configure AI_GATEWAY_URL with a secure gateway base URL.',
+  );
+  let url: URL;
+  try {
+    url = new URL(root);
+  } catch {
+    throw invalid;
+  }
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (
+    (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) ||
+    url.username ||
+    url.password ||
+    root.includes('?') ||
+    root.includes('#')
+  )
+    throw invalid;
+  const base = url.href.replace(/\/+$/, '');
+  return {
+    baseURL: base.endsWith('/v1beta') ? base : `${base}/v1beta`,
+    directGoogle: /(?:^|\.)googleapis\.com\.?$/i.test(url.hostname),
+  };
+}
 export function configuredModel(config: ModelConfig, documents = false): LanguageModel {
   if (!hasModelCredentials(config))
     throw new AppError(
@@ -24,17 +53,14 @@ export function configuredModel(config: ModelConfig, documents = false): Languag
       'MODEL_NOT_CONFIGURED',
       'Add GOOGLE_GENERATIVE_AI_API_KEY to the server configuration to enable the companion and document extraction.',
     );
-  const gatewayRoot = config.AI_GATEWAY_URL?.trim().replace(/\/$/, '');
-  const gatewayUrl = gatewayRoot
-    ? gatewayRoot.endsWith('/v1beta')
-      ? gatewayRoot
-      : `${gatewayRoot}/v1beta`
-    : undefined;
+  const gateway = geminiGateway(config.AI_GATEWAY_URL);
   const gatewayToken = config.AI_GATEWAY_TOKEN?.trim();
   return createGoogleGenerativeAI({
     apiKey: config.GOOGLE_GENERATIVE_AI_API_KEY!.trim(),
-    ...(gatewayUrl ? { baseURL: gatewayUrl } : {}),
-    ...(gatewayToken
+    // Never follow a redirect carrying patient content or provider credentials.
+    fetch: (url, init) => fetch(url, { ...init, redirect: 'error' }),
+    ...(gateway ? { baseURL: gateway.baseURL } : {}),
+    ...(gateway && !gateway.directGoogle && gatewayToken
       ? { headers: { 'cf-aig-authorization': `Bearer ${gatewayToken}` } }
       : {}),
   })(

@@ -17,7 +17,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { authHeaders, geminiConsentStorageKey } from '../../auth/firebase';
-import { json } from './client';
+import { data as json } from '../../api';
 
 function ThinkingIndicator() {
   return (
@@ -75,11 +75,14 @@ export function Conversation({
     followLatest = useRef(true);
   useEffect(() => {
     const syncConsent = (event: StorageEvent) => {
-      if (
-        event.storageArea !== window.localStorage ||
-        (event.key !== consentKey && event.key !== null)
-      )
+      if (event.key !== consentKey && event.key !== null) return;
+      try {
+        if (event.storageArea !== window.localStorage) return;
+      } catch {
+        consentRef.current = false;
+        setConsent(false);
         return;
+      }
       const allowed = event.newValue === 'true';
       consentRef.current = allowed;
       setConsent(allowed);
@@ -95,8 +98,10 @@ export function Conversation({
         fetch: async (url, init) => {
           const response = await fetch(url, init);
           if (response.ok) return response;
-          const body = (await response.json()) as { error?: { message: string } };
-          return new Response(body.error?.message || 'The companion could not finish', {
+          const body = (await response.json().catch(() => null)) as {
+            error?: { message: string };
+          } | null;
+          return new Response(body?.error?.message || 'The companion could not finish', {
             status: response.status,
           });
         },
@@ -137,6 +142,7 @@ export function Conversation({
     transport,
     generateId: () => crypto.randomUUID(),
     onFinish: () => {
+      requestRef.current = null;
       onFinish();
     },
   });
@@ -207,10 +213,11 @@ export function Conversation({
   useEffect(
     () => () => {
       void stop();
-      if (requestRef.current)
+      const pendingRequest = requestRef.current;
+      if (pendingRequest)
         void authHeaders()
           .then((headers) =>
-            fetch('/api/chat/' + requestRef.current + '/stop', {
+            fetch('/api/chat/' + pendingRequest + '/stop', {
               method: 'POST',
               headers,
             }),
@@ -264,10 +271,11 @@ export function Conversation({
     await sendMessage({ text });
   }
   async function stopTurn() {
+    const pendingRequest = requestRef.current;
     await stop();
-    if (requestRef.current)
+    if (pendingRequest)
       try {
-        await json('chat/' + requestRef.current + '/stop', { method: 'POST' });
+        await json('chat/' + pendingRequest + '/stop', { method: 'POST' });
       } catch {
         /* The request may not have reached the server yet. */
       }

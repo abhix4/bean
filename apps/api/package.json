@@ -14,7 +14,7 @@
     "@ai-sdk/google": "^2.0.116",
     "@cantoo/pdf-lib": "^2.11.1",
     "ai": "^5.0.100",
-    "drizzle-orm": "^0.44.7",
+    "drizzle-orm": "^0.45.2",
     "hono": "^4.10.7",
     "jose": "^6.1.2",
     "jpeg-js": "^0.4.4",

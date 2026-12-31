@@ -123,3 +123,46 @@ def test_ui_processing_reports_page_limit_before_extraction(tmp_path, monkeypatc
     module.run_job(folder)
     assert commands == []
     assert json.loads((folder / 'status.json').read_text())['code'] == 'PDF_PAGE_LIMIT'
+
+
+def test_retry_interrupted_job_reuses_folder_and_respects_busy_slot(client, monkeypatch, tmp_path):
+    import app.main as module
+    monkeypatch.setattr(module, "root", tmp_path)
+    source = fixture_pdf()
+    job_id = hashlib.sha256(source).hexdigest()
+    folder = tmp_path / job_id
+    folder.mkdir()
+    module.save_status(folder, "extracting")
+    submitted = []
+    monkeypatch.setattr(module.executor, "submit", lambda fn, path: submitted.append(path))
+    result = client.post("/extract", content=source, headers=headers())
+    try:
+        assert result.status_code == 202
+        assert result.json() == {"state": "queued", "jobId": job_id}
+        assert submitted == [folder]
+        assert client.post("/extract", content=source, headers=headers()).status_code == 429
+    finally:
+        if submitted:
+            module.slots.release()
+    (folder / "artifacts").mkdir()
+    (folder / "artifacts/document.json").write_text("{}")
+    module.save_status(folder, "complete")
+    assert client.post("/extract", content=source, headers=headers()).json()["state"] == "complete"
+    response = client.get(f"/jobs/{job_id}/artifact", headers=headers())
+    assert response.status_code == 200
+    assert "no-store" in response.headers["Cache-Control"]
+    assert submitted == [folder]
+
+
+def test_embedding_limits_before_inference_and_private_errors(client, monkeypatch):
+    import app.main as module
+    monkeypatch.setenv("LOCAL_EMBEDDINGS", "true")
+    monkeypatch.setattr(module, "MAX_EMBED_BYTES", 256)
+    auth = {"Authorization": headers()["Authorization"], "Content-Type": "application/json"}
+    assert client.post("/embed", content=b"{").status_code == 401
+    assert client.post("/embed", headers=auth, content=b"x" * 257).status_code == 413
+    assert client.post("/embed", headers=auth, content=b"{").status_code == 422
+    invalid = client.post("/embed", headers=auth, json={"texts": ["private"] * 17})
+    assert invalid.status_code == 422
+    assert "private" not in invalid.text
+    assert "no-store" in invalid.headers["Cache-Control"]

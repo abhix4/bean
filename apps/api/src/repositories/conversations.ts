@@ -1,5 +1,5 @@
 import { drizzle } from 'drizzle-orm/d1';
-import { and, eq, desc, lt, ne, sql } from 'drizzle-orm';
+import { and, eq, desc, lt, sql, getTableColumns, inArray } from 'drizzle-orm';
 import type { UIMessage } from 'ai';
 import { agentRequests, conversations, messages } from '../db/schema';
 import { AppError, notFound } from '../utils/errors';
@@ -36,10 +36,16 @@ function decode(row: typeof messages.$inferSelect): AgentMessage {
 }
 export function conversationRepository(binding: D1Database, userId: string) {
   const db = drizzle(binding);
-  const owned = and(eq(conversations.userId, userId));
+  const owned = eq(conversations.userId, userId);
+  const publicFields = {
+    id: conversations.id,
+    title: conversations.title,
+    createdAt: conversations.createdAt,
+    updatedAt: conversations.updatedAt,
+  };
   const get = async (id: string) => {
     const [row] = await db
-      .select()
+      .select(publicFields)
       .from(conversations)
       .where(and(owned, eq(conversations.id, id)));
     if (!row) throw notFound();
@@ -78,12 +84,29 @@ export function conversationRepository(binding: D1Database, userId: string) {
         ),
     ]);
   };
+  async function historyPage(id: string, limit: number, page: number) {
+    const conversation = await get(id);
+    await expire(id);
+    const rows = await db
+      .select(getTableColumns(messages))
+      .from(messages)
+      .innerJoin(conversations, eq(conversations.id, messages.conversationId))
+      .where(and(owned, eq(messages.conversationId, id)))
+      .orderBy(desc(messages.createdAt), desc(messages.id))
+      .limit(limit + 1)
+      .offset((page - 1) * limit);
+    return {
+      conversation,
+      data: rows.slice(0, limit).reverse().map(decode),
+      hasMore: rows.length > limit,
+    };
+  }
   return {
     get,
     getRequest,
     async list(limit = 50, page = 1) {
       return db
-        .select()
+        .select(publicFields)
         .from(conversations)
         .where(owned)
         .orderBy(desc(conversations.updatedAt), desc(conversations.id))
@@ -103,45 +126,35 @@ export function conversationRepository(binding: D1Database, userId: string) {
         .onConflictDoNothing();
       return get(id);
     },
+    historyPage,
     async history(id: string, limit = 100, page = 1) {
-      await get(id);
-      await expire(id);
-      const rows = await db
-        .select()
-        .from(messages)
-        .where(eq(messages.conversationId, id))
-        .orderBy(desc(messages.createdAt), desc(messages.id))
-        .limit(limit)
-        .offset((page - 1) * limit);
-      return rows.reverse().map(decode);
+      return (await historyPage(id, limit, page)).data;
     },
     async remove(id: string) {
       await get(id);
       await expire(id);
-      const active = await db
-        .select({ id: agentRequests.id })
-        .from(agentRequests)
+      const [deleted] = await db
+        .delete(conversations)
         .where(
           and(
-            eq(agentRequests.conversationId, id),
-            eq(agentRequests.userId, userId),
-            eq(agentRequests.status, 'running'),
+            owned,
+            eq(conversations.id, id),
+            sql`not exists (select 1 from agent_requests where conversation_id = ${id} and user_id = ${userId} and status = 'running')`,
           ),
         )
-        .limit(1);
-      if (active.length)
+        .returning({ id: conversations.id });
+      if (!deleted)
         throw new AppError(
           409,
           'TURN_RUNNING',
           'Stop the active response before deleting this conversation.',
         );
-      await db.delete(conversations).where(and(owned, eq(conversations.id, id)));
     },
     async claim(input: { id: string; conversationId: string; text: string }) {
       await get(input.conversationId);
       const now = new Date().toISOString();
       await expire(input.conversationId);
-      let existing = await getRequest(input.id);
+      const existing = await getRequest(input.id);
       if (
         existing &&
         (existing.text !== input.text || existing.conversationId !== input.conversationId)
@@ -159,81 +172,81 @@ export function conversationRepository(binding: D1Database, userId: string) {
           'This response is already running. Wait or stop it before retrying.',
         );
       const leaseId = crypto.randomUUID();
-      try {
-        if (existing) {
-          const [claimed] = await db
-            .update(agentRequests)
-            .set({ status: 'running', leaseId, updatedAt: now })
-            .where(
-              and(
-                eq(agentRequests.id, input.id),
-                eq(agentRequests.userId, userId),
-                ne(agentRequests.status, 'running'),
-                eq(agentRequests.leaseId, existing.leaseId),
-                eq(agentRequests.status, existing.status),
-              ),
+      const request: typeof agentRequests.$inferSelect = {
+        ...input,
+        userId,
+        status: 'running',
+        leaseId,
+        userMessageId: existing?.userMessageId ?? crypto.randomUUID(),
+        assistantMessageId: existing?.assistantMessageId ?? crypto.randomUUID(),
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      };
+      // Acquire the lease and persist both messages in one D1 transaction.
+      // A concurrent or stale attempt cannot touch the winning turn's messages.
+      const acquire = existing
+        ? binding
+            .prepare(
+              `UPDATE OR IGNORE agent_requests SET status='running', lease_id=?, updated_at=?
+          WHERE id=? AND user_id=? AND conversation_id=? AND lease_id=? AND status=?`,
             )
-            .returning();
-          if (!claimed)
-            throw new AppError(409, 'TURN_RUNNING', 'A response is already running.');
-          existing = claimed;
-        } else {
-          const [created] = await db
-            .insert(agentRequests)
-            .values({
-              id: input.id,
-              userId,
-              conversationId: input.conversationId,
-              text: input.text,
-              status: 'running',
+            .bind(
               leaseId,
-              userMessageId: crypto.randomUUID(),
-              assistantMessageId: crypto.randomUUID(),
-              createdAt: now,
-              updatedAt: now,
-            })
-            .returning();
-          existing = created;
-        }
-      } catch (error) {
-        if (error instanceof AppError) throw error;
+              now,
+              input.id,
+              userId,
+              input.conversationId,
+              existing.leaseId,
+              existing.status,
+            )
+        : binding
+            .prepare(
+              `INSERT INTO agent_requests
+          (id,user_id,conversation_id,user_message_id,assistant_message_id,text,status,lease_id,created_at,updated_at)
+          SELECT ?,user_id,id,?,?,?,'running',?,?,? FROM conversations WHERE id=? AND user_id=?
+          ON CONFLICT DO NOTHING`,
+            )
+            .bind(
+              input.id,
+              request.userMessageId,
+              request.assistantMessageId,
+              input.text,
+              leaseId,
+              now,
+              now,
+              input.conversationId,
+              userId,
+            );
+      const lease = 'FROM agent_requests WHERE id=? AND user_id=? AND lease_id=?';
+      const args = [input.id, userId, leaseId];
+      const [claimed] = await binding.batch([
+        acquire,
+        binding
+          .prepare(
+            `INSERT INTO messages (id,conversation_id,role,parts,status,request_id,created_at)
+          SELECT user_message_id,conversation_id,'user',?,'completed',id,created_at ${lease}
+          ON CONFLICT(id) DO NOTHING`,
+          )
+          .bind(JSON.stringify([{ type: 'text', text: request.text }]), ...args),
+        binding
+          .prepare(
+            `INSERT INTO messages (id,conversation_id,role,parts,status,request_id,created_at)
+          SELECT assistant_message_id,conversation_id,'assistant','[]','running',id,? ${lease}
+          ON CONFLICT(id) DO UPDATE SET status='running'`,
+          )
+          .bind(new Date(Date.parse(request.createdAt) + 1).toISOString(), ...args),
+        binding
+          .prepare(
+            `UPDATE conversations SET updated_at=? WHERE id=? AND user_id=? AND EXISTS (SELECT 1 ${lease})`,
+          )
+          .bind(now, input.conversationId, userId, ...args),
+      ]);
+      if (!claimed.meta.changes)
         throw new AppError(
           409,
           'TURN_RUNNING',
           'Another response is active, or this request identifier is unavailable.',
         );
-      }
-      const request = existing;
-      await db.batch([
-        db
-          .insert(messages)
-          .values({
-            id: request.userMessageId,
-            conversationId: request.conversationId,
-            role: 'user',
-            parts: JSON.stringify([{ type: 'text', text: request.text }]),
-            status: 'completed',
-            requestId: request.id,
-            createdAt: request.createdAt,
-          })
-          .onConflictDoNothing(),
-        db
-          .insert(messages)
-          .values({
-            id: request.assistantMessageId,
-            conversationId: request.conversationId,
-            role: 'assistant',
-            parts: '[]',
-            status: 'running',
-            requestId: request.id,
-            createdAt: new Date(Date.parse(request.createdAt) + 1).toISOString(),
-          })
-          .onConflictDoUpdate({ target: messages.id, set: { status: 'running' } }),
-        db
-          .update(conversations)
-          .set({ updatedAt: now })
-          .where(and(owned, eq(conversations.id, request.conversationId))),
-      ]);
       return { request, replay: false };
     },
     async assistant(requestId: string) {
@@ -263,64 +276,62 @@ export function conversationRepository(binding: D1Database, userId: string) {
       message: AgentMessage,
       status: AgentStatus,
     ) {
-      const request = await getRequest(requestId);
-      if (!request || request.leaseId !== leaseId) return;
-      // A cancellation is final for this lease; keep snapshots, never mark it complete.
-      const finalStatus = request.status === 'interrupted' ? 'interrupted' : status;
-      const currentLease = sql`exists (select 1 from agent_requests where id = ${requestId} and user_id = ${userId} and lease_id = ${leaseId})`;
-      const savedStatus = sql`case when (select status from agent_requests where id = ${requestId} and user_id = ${userId}) = 'interrupted' then 'interrupted' else ${finalStatus} end`;
+      // Check status and lease in the writes themselves. Preserve partial
+      // snapshots after cancellation, but never reopen completed/failed turns.
+      const current = and(
+        eq(agentRequests.id, requestId),
+        eq(agentRequests.userId, userId),
+        eq(agentRequests.leaseId, leaseId),
+        inArray(agentRequests.status, ['running', 'interrupted']),
+      );
+      const assistant = db
+        .select({ id: agentRequests.assistantMessageId })
+        .from(agentRequests)
+        .where(current);
       await db.batch([
         db
           .update(messages)
-          .set({ parts: JSON.stringify(message.parts), status: savedStatus })
-          .where(
-            and(
-              eq(messages.id, request.assistantMessageId),
-              eq(messages.conversationId, request.conversationId),
-              currentLease,
-            ),
-          ),
+          .set({
+            parts: JSON.stringify(message.parts),
+            status: sql`case when status = 'interrupted' then 'interrupted' else ${status} end`,
+          })
+          .where(eq(messages.id, assistant)),
         db
           .update(agentRequests)
-          .set({ status: savedStatus, updatedAt: new Date().toISOString() })
-          .where(
-            and(
-              eq(agentRequests.id, requestId),
-              eq(agentRequests.userId, userId),
-              eq(agentRequests.leaseId, leaseId),
-            ),
-          ),
+          .set({ status, updatedAt: new Date().toISOString() })
+          .where(and(current, eq(agentRequests.status, 'running'))),
       ]);
     },
     async cancel(requestId: string) {
       const request = await getRequest(requestId);
       if (!request) throw notFound();
-      if (request.status === 'running')
-        await db.batch([
-          db
-            .update(agentRequests)
-            .set({ status: 'interrupted', updatedAt: new Date().toISOString() })
-            .where(
-              and(eq(agentRequests.id, requestId), eq(agentRequests.userId, userId)),
+      if (request.status !== 'running') return;
+      const running = and(
+        eq(agentRequests.id, requestId),
+        eq(agentRequests.userId, userId),
+        eq(agentRequests.leaseId, request.leaseId),
+        eq(agentRequests.status, 'running'),
+      );
+      const [, stopped] = await db.batch([
+        db
+          .update(messages)
+          .set({ status: 'interrupted' })
+          .where(
+            eq(
+              messages.id,
+              db
+                .select({ id: agentRequests.assistantMessageId })
+                .from(agentRequests)
+                .where(running),
             ),
-          db
-            .update(messages)
-            .set({ status: 'interrupted' })
-            .where(
-              and(
-                eq(messages.id, request.assistantMessageId),
-                eq(messages.conversationId, request.conversationId),
-              ),
-            ),
-        ]);
-    },
-    async count(id: string) {
-      await get(id);
-      const [r] = await db
-        .select({ n: sql<number>`count(*)` })
-        .from(messages)
-        .where(eq(messages.conversationId, id));
-      return r.n;
+          ),
+        db
+          .update(agentRequests)
+          .set({ status: 'interrupted', updatedAt: new Date().toISOString() })
+          .where(running)
+          .returning({ leaseId: agentRequests.leaseId }),
+      ]);
+      return stopped[0]?.leaseId;
     },
   };
 }

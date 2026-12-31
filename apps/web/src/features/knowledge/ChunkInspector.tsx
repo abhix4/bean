@@ -51,6 +51,8 @@ export function ChunkInspector({ versionId }: { versionId: string }) {
     [focus, setFocus] = useState('');
   const path = base + 'documents/' + versionId;
   useEffect(() => {
+    setChunks([]);
+    setFullPreview(false);
     setOffset(0);
     setFocus('');
     setIndex(0);
@@ -141,8 +143,8 @@ export function ChunkInspector({ versionId }: { versionId: string }) {
         />
       )}
       <p>
-        Inspecting registered source version . Automated diagnostics identify review
-        candidates; they are not verified medical issues.
+        Inspecting registered source version {versionId || '—'}. Automated diagnostics
+        identify review candidates; they are not verified medical issues.
       </p>
       {busy && <p role="status">Loading chunks…</p>}
       {error && <p role="alert">{error}</p>}

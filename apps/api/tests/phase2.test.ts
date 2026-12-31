@@ -1,6 +1,6 @@
 import { beforeAll, afterAll, beforeEach, describe, it, expect } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { readFileSync, readdirSync } from 'node:fs';
+import { migratePatientFixture } from './migrations';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { repository } from '../src/repositories/health';
@@ -29,13 +29,7 @@ beforeAll(async () => {
     }),
   );
   db = (await mf.getD1Database('DB')) as unknown as D1Database;
-  for (const file of readdirSync('apps/api/migrations')
-    .filter((f) => f.endsWith('.sql'))
-    .sort())
-    for (const statement of readFileSync('apps/api/migrations/' + file, 'utf8').split(
-      '--> statement-breakpoint',
-    ))
-      await db.prepare(statement).run();
+  await migratePatientFixture(db);
 }, 30000);
 afterAll(async () => {
   await mf?.dispose();
@@ -79,6 +73,104 @@ const request = (
     { DB: db },
   );
 describe('Phase 2 with real local D1', () => {
+  it('keeps internal import and agent keys separate from manual measurement retries', async () => {
+    const app = routes(alice);
+    for (const key of [
+      'report-import:' + crypto.randomUUID(),
+      'agent:' + crypto.randomUUID() + ':labs:0',
+    ]) {
+      expect((await request(app, 'labs', 'POST', payloads.labs, key)).status).toBe(400);
+    }
+    expect(await a.labs.list()).toHaveLength(0);
+  });
+  it('provisions once, observes pending deletion and keeps account internals private', async () => {
+    const userId = crypto.randomUUID();
+    const repo = repository(db, userId);
+    expect(await repo.ensureActiveProfile('First', 'UTC')).toEqual({
+      deletionRequestedAt: null,
+    });
+    await db
+      .prepare('UPDATE users SET deletion_requested_at=? WHERE id=?')
+      .bind(instant, userId)
+      .run();
+    expect(await repo.ensureActiveProfile('Second', 'Asia/Kolkata')).toEqual({
+      deletionRequestedAt: instant,
+    });
+    expect(await repo.profile()).toMatchObject({ name: 'First', timezone: 'UTC' });
+    await a.bloodPressure.create(payloads['blood-pressure'], 'private-retry-key');
+    const app = routes(alice);
+    for (const path of [
+      'profile',
+      'summary/weekly?date=2026-12-19',
+      'blood-pressure/analytics/summary',
+    ]) {
+      const response = await request(app, path);
+      expect(response.status).toBe(200);
+      const json = await response.text();
+      expect(json).not.toContain(alice);
+      expect(json).not.toContain('private-retry-key');
+      expect(json).not.toMatch(
+        /deletionRequestedAt|reportExtractCount|reportExtractWindow|idempotencyKey|userId/,
+      );
+    }
+  });
+  it('preserves concurrent edits instead of applying a stale partial update', async () => {
+    const repo = repository(db, alice);
+    const saved = await a.labs.create(payloads.labs, 'to-edit');
+    const stale = healthService({
+      ...repo,
+      get: async (kind, id) => {
+        const before = await repo.get(kind, id);
+        await a.labs.update(id, { notes: 'Concurrent change' });
+        return before;
+      },
+    });
+    await expect(stale.labs.update(saved.id, { value: 2 })).rejects.toMatchObject({
+      code: 'RECORD_CHANGED',
+      status: 409,
+    });
+    expect(await a.labs.get(saved.id)).toMatchObject({
+      notes: 'Concurrent change',
+      value: payloads.labs.value,
+    });
+  });
+  it('compares optional fields even when a retry omits a recorded value', async () => {
+    await a.labs.create({ ...payloads.labs, specimenType: 'Serum' }, 'specimen');
+    await expect(a.labs.create(payloads.labs, 'specimen')).rejects.toMatchObject({
+      code: 'IDEMPOTENCY_CONFLICT',
+    });
+    await expect(
+      a.fluids.create({ ...payloads.fluids, fluidType: ' ' }, 'missing'),
+    ).rejects.toBeInstanceOf(z.ZodError);
+  });
+  it('ranks each marker and unit within the owner and date range, including unitless results', async () => {
+    const unitless = await a.labs.create({ ...payloads.labs, unit: '' }, 'no-unit');
+    await a.labs.create(payloads.labs, 'earliest');
+    const later = await a.labs.create(
+      { ...payloads.labs, value: 2, measuredAt: '2026-12-20T00:00:00Z' },
+      'later',
+    );
+    await a.labs.create(
+      { ...payloads.labs, value: 3, measuredAt: '2026-12-21T00:00:00Z' },
+      'excluded',
+    );
+    await b.labs.create(
+      { ...payloads.labs, value: 42, measuredAt: '2026-12-20T08:00:00Z' },
+      'foreign',
+    );
+    const latest = await a.labs.latest({ to: '2026-12-21T00:00:00Z' });
+    expect(latest.map((row) => row.id)).toEqual([later.id, unitless.id]);
+    expect((await a.labs.latest({ unit: '' })).map((row) => row.id)).toEqual([
+      unitless.id,
+    ]);
+    expect((await a.labs.page({ unit: '' })).meta.total).toBe(1);
+    expect((await a.labs.page({})).meta.total).toBe(4);
+    expect((await request(routes(alice), 'fluids?unit=')).status).toBe(400);
+    expect(
+      (await request(routes(alice), 'blood-pressure/analytics/summary?marker=BUN'))
+        .status,
+    ).toBe(400);
+  });
   it('completes onboarding once per account and keeps setup choices through later profile edits', async () => {
     const app = routes(alice);
     const setup = {

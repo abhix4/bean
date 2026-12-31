@@ -65,7 +65,11 @@ export const schemas = {
     .object({
       ...base,
       amountMl: z.number().positive().finite(),
-      fluidType: z.string().min(1).max(80),
+      fluidType: z
+        .string()
+        .min(1)
+        .max(80)
+        .refine((name) => name.trim().length > 0, 'Choose a fluid type'),
     })
     .strict(),
   urine: z
@@ -154,13 +158,15 @@ export const profileSchema = z
     dailyLabMarkers: z
       .array(biomarkerSchema)
       .max(400)
-      .transform((markers) =>
-        markers.filter(
-          (marker, index) =>
-            markers.findIndex((name) => name.toLowerCase() === marker.toLowerCase()) ===
-            index,
-        ),
-      )
+      .transform((markers) => {
+        const seen = new Set<string>();
+        return markers.filter((marker) => {
+          const key = marker.toLowerCase();
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+      })
       .nullable(),
   })
   .strict();
@@ -204,19 +210,30 @@ export type HealthRecord = {
   reportPage?: number | null;
   specimenType?: string | null;
 };
+// A date range or chart formats many instants for one account. Keep only
+// the last zone so a long-lived Worker cannot retain an unbounded cache.
+let calendar: { zone: string; formatter: Intl.DateTimeFormat } | undefined;
 export function dateKey(date: string, zone: string) {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: zone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date(date));
+  if (!calendar || calendar.zone !== zone) {
+    calendar = {
+      zone,
+      formatter: new Intl.DateTimeFormat('en-CA', {
+        timeZone: zone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }),
+    };
+  }
+  return calendar.formatter.format(new Date(date));
 }
 export function total(rows: HealthRecord[], field: 'amountMl' | 'volumeMl') {
-  const values = rows
-    .map((r) => r[field])
-    .filter((v): v is number => typeof v === 'number');
-  return values.length ? values.reduce((a, b) => a + b, 0) : null;
+  let sum: number | null = null;
+  for (const row of rows) {
+    const value = row[field];
+    if (typeof value === 'number') sum = (sum ?? 0) + value;
+  }
+  return sum;
 }
 
 export const resourceId = z

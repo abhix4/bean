@@ -36,7 +36,7 @@ export function MedicalSection({
       ) : view === 'prescriptions' ? (
         <Prescriptions onOpen={setPrescriptionId} />
       ) : view === 'medications' ? (
-        <Medications onChanged={onChanged} onAskBean={onAskBean} timezone={timezone} />
+        <Medications onAskBean={onAskBean} timezone={timezone} />
       ) : view === 'care' ? (
         <Care />
       ) : (

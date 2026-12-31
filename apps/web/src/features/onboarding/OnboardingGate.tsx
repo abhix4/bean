@@ -3,7 +3,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { Profile } from '../../../../../packages/shared/src';
 import { SignOutButton } from '../../auth/AuthGate';
 import { BeanMascot } from '../../ui/BeanMascot';
-import { api } from '../records/client';
+import { ApiError, data as api } from '../../api';
+import { deleteAccount } from '../profile/delete-account';
 import { OnboardingScreen } from './OnboardingScreen';
 
 export type OnboardingIdentity = {
@@ -17,10 +18,12 @@ export function OnboardingGate({
   children,
 }: {
   identity: OnboardingIdentity;
-  children: ReactNode;
+  children: (profile: Profile) => ReactNode;
 }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -30,10 +33,9 @@ export function OnboardingGate({
         if (!controller.signal.aborted) setProfile(data);
       })
       .catch((error: unknown) => {
-        if (!controller.signal.aborted)
-          setError(
-            error instanceof Error ? error.message : 'Could not load your profile.',
-          );
+        if (controller.signal.aborted) return;
+        setDeleting(error instanceof ApiError && error.code === 'ACCOUNT_DELETING');
+        setError(error instanceof Error ? error.message : 'Could not load your profile.');
       });
     return () => controller.abort();
   }, [attempt]);
@@ -44,8 +46,32 @@ export function OnboardingGate({
       <main className="onboarding onboarding-loading">
         <BeanMascot size={54} />
         <p role="alert">{error}</p>
+        {deleting && (
+          <button
+            type="button"
+            disabled={busy}
+            className="onboarding-primary !flex-none"
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await deleteAccount();
+              } catch (error) {
+                setError(
+                  error instanceof Error
+                    ? error.message
+                    : 'Deletion failed. Please retry.',
+                );
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Retry Delete all my data
+          </button>
+        )}
         <button
           type="button"
+          disabled={busy}
           className="onboarding-primary !flex-none"
           onClick={() => {
             setError('');
@@ -57,7 +83,7 @@ export function OnboardingGate({
         <SignOutButton showEmail={false} />
       </main>
     );
-  if (profile.onboardingCompletedAt) return children;
+  if (profile.onboardingCompletedAt) return children(profile);
 
   return (
     <OnboardingScreen identity={identity} profile={profile} onComplete={setProfile} />

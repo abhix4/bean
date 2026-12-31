@@ -10,9 +10,6 @@ MAX_PAGES = 20  # Phase 1 proof, not a textbook-size production limit.
 
 
 def extract_pdf(source: Path, output: Path, *, ocr: bool = True, batch_pages: int = 5, max_pages: int = 20, max_bytes: int = 10 * 1024 * 1024, page_start: int = 1, page_end: int | None = None, source_hash: str | None = None):
-    from docling.datamodel.base_models import InputFormat
-    from docling.datamodel.pipeline_options import PdfPipelineOptions, AcceleratorOptions, RapidOcrOptions
-    from docling.document_converter import DocumentConverter, PdfFormatOption
     import pypdfium2
 
     started = time.monotonic()
@@ -20,8 +17,10 @@ def extract_pdf(source: Path, output: Path, *, ocr: bool = True, batch_pages: in
         if source.stat().st_size > max_bytes or handle.read(5) != b"%PDF-":
             raise ValueError("INVALID_PDF")
     pdf = pypdfium2.PdfDocument(source)
-    page_count = len(pdf)
-    pdf.close()
+    try:
+        page_count = len(pdf)
+    finally:
+        pdf.close()
     if not 1 <= page_count <= max_pages or not 1 <= batch_pages <= 10 or page_start < 1 or page_start > page_count:
         raise ValueError("PAGE_LIMIT")
     if source_hash:
@@ -32,6 +31,10 @@ def extract_pdf(source: Path, output: Path, *, ocr: bool = True, batch_pages: in
     final_page = min(page_end or page_count, page_count)
     if final_page < page_start:
         raise ValueError("INVALID_PAGE_RANGE")
+    from docling.datamodel.base_models import InputFormat
+    from docling.datamodel.pipeline_options import PdfPipelineOptions, AcceleratorOptions, RapidOcrOptions
+    from docling.document_converter import DocumentConverter, PdfFormatOption
+
     parser = f"docling:{version('docling')}:ocr={ocr}:batch={batch_pages}:v1"
     output.mkdir(parents=True, exist_ok=True)
     config_hash = hashlib.sha256(f"{checksum}:{parser}:{page_start}:{final_page}".encode()).hexdigest()

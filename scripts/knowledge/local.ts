@@ -123,7 +123,7 @@ export class LocalKnowledge {
       rows = this.batches(id),
       counts = this.db
         .prepare(
-          "SELECT COUNT(*) AS n,COALESCE(SUM(LENGTH(c.text)),0) AS bytes,COALESCE(SUM(CASE WHEN json_extract(k.body,'$.kind')='child' THEN 1 ELSE 0 END),0) AS children,COALESCE(SUM(CASE WHEN json_extract(k.body,'$.kind')='child' THEN json_extract(k.body,'$.tokenCount') ELSE 0 END),0) AS tokens FROM chunks k JOIN content c ON c.hash=k.content_hash WHERE k.job_id=?",
+          "SELECT COUNT(*) AS n,COALESCE(SUM(LENGTH(CAST(c.text AS BLOB))),0) AS bytes,COALESCE(SUM(CASE WHEN json_extract(k.body,'$.kind')='child' THEN 1 ELSE 0 END),0) AS children,COALESCE(SUM(CASE WHEN json_extract(k.body,'$.kind')='child' THEN json_extract(k.body,'$.tokenCount') ELSE 0 END),0) AS tokens FROM chunks k JOIN content c ON c.hash=k.content_hash WHERE k.job_id=?",
         )
         .get(id) as { n: number; bytes: number; children: number; tokens: number };
     return {
@@ -273,6 +273,7 @@ export class LocalKnowledge {
         !Number.isInteger(config.maxPages) ||
         config.maxPages < 1 ||
         config.maxBytes < 5 ||
+        config.maxArtifactBytes < 1 ||
         config.maxRssMiB < 512 ||
         config.timeoutMs < 1000
       )
@@ -362,11 +363,32 @@ export class LocalKnowledge {
       )
       .run(new Date().toISOString(), id);
   }
-  async resume(id: string, retryFailed = false) {
+  private indexChunks(jobId: string, ordinal: number, chunks: KnowledgeChunk[]) {
+    const content = this.db.prepare(
+      'INSERT OR IGNORE INTO content(hash,text) VALUES (?,?)',
+    );
+    const chunk = this.db.prepare(
+      'INSERT INTO chunks(id,job_id,batch,body,content_hash) VALUES (?,?,?,?,?)',
+    );
+    for (const c of chunks) {
+      // Configurations can produce the same canonical chunk. Scope the local
+      // primary key to the job while preserving citation IDs in the payload.
+      content.run(c.contentHash, c.content);
+      chunk.run(
+        hash(jobId + ':' + c.id),
+        jobId,
+        ordinal,
+        JSON.stringify({ ...c, content: undefined }),
+        c.contentHash,
+      );
+    }
+  }
+  async resume(id: string, retryFailed = false, forceOffline = false) {
     const release = this.lock();
     try {
       const job = this.job(id),
         config: LocalConfig = JSON.parse(job.config);
+      if (forceOffline) config.offline = true;
       if (job.cancel) throw new Error('CANCELLED_CREATE_NEW_VERSION');
       if ((await hashFile(job.source_path)) !== job.source_hash)
         throw new Error('SOURCE_CHECKSUM_MISMATCH');
@@ -379,15 +401,31 @@ export class LocalKnowledge {
         if (batch.state === 'failed' && !retryFailed)
           throw new Error('FAILED_BATCH_REQUIRES_RETRY');
         if (batch.state === 'complete') {
-          this.readChecked(
-            batch.extraction!,
-            batch.extraction_hash!,
-            config.maxArtifactBytes,
-          );
-          this.readChecked(batch.chunks!, batch.chunks_hash!, config.maxArtifactBytes);
           const previous: Extraction = JSON.parse(
-            readFileSync(batch.extraction!, 'utf8'),
+            this.readChecked(
+              batch.extraction!,
+              batch.extraction_hash!,
+              config.maxArtifactBytes,
+            ),
           );
+          const checked: KnowledgeChunk[] = JSON.parse(
+            this.readChecked(batch.chunks!, batch.chunks_hash!, config.maxArtifactBytes),
+          );
+          // Older jobs could silently miss rows when a different job already
+          // owned the same chunk IDs. Recover from the verified checkpoint.
+          const stored = this.db
+            .prepare(
+              "SELECT json_extract(body,'$.id') AS id FROM chunks WHERE job_id=? AND batch=?",
+            )
+            .all(id, batch.ordinal);
+          if (stored.length < checked.length) {
+            const ids = new Set(stored.map((row) => row.id));
+            this.indexChunks(
+              id,
+              batch.ordinal,
+              checked.filter((c) => !ids.has(c.id)),
+            );
+          }
           headings = previous.blocks.at(-1)?.headingPath || headings;
           continue;
         }
@@ -484,22 +522,7 @@ export class LocalKnowledge {
           if (this.job(id).cancel) throw new Error('CANCELLED');
           this.db.exec('BEGIN IMMEDIATE');
           try {
-            for (const c of chunks) {
-              this.db
-                .prepare('INSERT OR IGNORE INTO content(hash,text) VALUES (?,?)')
-                .run(c.contentHash, c.content);
-              this.db
-                .prepare(
-                  'INSERT OR IGNORE INTO chunks(id,job_id,batch,body,content_hash) VALUES (?,?,?,?,?)',
-                )
-                .run(
-                  c.id,
-                  id,
-                  batch.ordinal,
-                  JSON.stringify({ ...c, content: undefined }),
-                  c.contentHash,
-                );
-            }
+            this.indexChunks(id, batch.ordinal, chunks);
             this.db
               .prepare(
                 "UPDATE batches SET state='complete',chunks=?,chunks_hash=?,metrics=?,error=NULL WHERE job_id=? AND ordinal=?",
@@ -610,13 +633,34 @@ export class LocalKnowledge {
       .prepare('INSERT OR REPLACE INTO reviews VALUES (?,?,?,?)')
       .run(id, notes, hash(readFileSync(job.manifest)), new Date().toISOString());
   }
+  private async encodeOffline(job: LocalJob, texts: string[]) {
+    const dir = join(this.root, 'jobs', job.id);
+    const input = join(dir, 'embed-input.json'),
+      output = join(dir, 'embed-output.json');
+    const config: LocalConfig = { ...JSON.parse(job.config), offline: true };
+    atomicJson(input, texts);
+    try {
+      rmSync(output, { force: true });
+      await this.runner(
+        ['-m', 'app.local_tools', 'embed', input, output],
+        config,
+        () => !!this.job(job.id).cancel,
+      );
+      if (this.job(job.id).cancel) throw new Error('CANCELLED');
+      const result = JSON.parse(readFileSync(output, 'utf8'));
+      if (result.identity !== localModelIdentity)
+        throw new Error('EMBEDDING_MODEL_MISMATCH');
+      return validateVectors(result.data, texts.length, 768);
+    } finally {
+      rmSync(input, { force: true });
+      rmSync(output, { force: true });
+    }
+  }
   async embedOffline(id: string) {
     const release = this.lock();
     try {
-      const job = this.job(id),
-        config: LocalConfig = { ...JSON.parse(job.config), offline: true };
+      const job = this.job(id);
       if (!job.manifest || job.cancel) throw new Error('EXTRACTION_NOT_COMPLETE');
-      const dir = join(this.root, 'jobs', id);
       for (const batch of this.batches(id)) {
         const pending = [
           ...new Map(
@@ -632,22 +676,11 @@ export class LocalKnowledge {
         );
         for (let offset = 0; offset < pending.length; offset += 8) {
           if (this.job(id).cancel) throw new Error('CANCELLED');
-          const group = pending.slice(offset, offset + 8),
-            input = join(dir, 'embed-input.json'),
-            output = join(dir, 'embed-output.json');
-          atomicJson(
-            input,
+          const group = pending.slice(offset, offset + 8);
+          const vectors = await this.encodeOffline(
+            job,
             group.map(([, c]) => c.retrievalText),
           );
-          await this.runner(
-            ['-m', 'app.local_tools', 'embed', input, output],
-            config,
-            () => !!this.job(id).cancel,
-          );
-          const result = JSON.parse(readFileSync(output, 'utf8'));
-          if (result.identity !== localModelIdentity)
-            throw new Error('EMBEDDING_MODEL_MISMATCH');
-          const vectors = validateVectors(result.data, group.length, 768);
           group.forEach(([key], i) =>
             this.db
               .prepare('INSERT OR IGNORE INTO embeddings VALUES (?,?,?)')
@@ -671,21 +704,12 @@ export class LocalKnowledge {
       review.manifest_hash !== hash(readFileSync(job.manifest))
     )
       throw new Error('SOURCE_REVIEW_REQUIRED');
+    if (!query.trim() || !Number.isInteger(limit) || limit < 1)
+      throw new Error('INVALID_SEARCH');
     if (tokenCount(query) > 512) throw new Error('QUERY_TOKEN_LIMIT');
     const release = this.lock();
     try {
-      const input = join(this.root, 'jobs', id, 'query.json'),
-        output = input + '.out';
-      atomicJson(input, [query]);
-      await this.runner(
-        ['-m', 'app.local_tools', 'embed', input, output],
-        { ...JSON.parse(job.config), offline: true },
-        () => !!this.job(id).cancel,
-      );
-      const encoded = JSON.parse(readFileSync(output, 'utf8'));
-      if (encoded.identity !== localModelIdentity)
-        throw new Error('EMBEDDING_MODEL_MISMATCH');
-      const [vector] = validateVectors(encoded.data, 1, 768),
+      const [vector] = await this.encodeOffline(job, [query]),
         found: { chunk: KnowledgeChunk; score: number }[] = [];
       for (const batch of this.batches(id))
         for (const c of this.chunks(id, batch.ordinal).filter(

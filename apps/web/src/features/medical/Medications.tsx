@@ -1,23 +1,26 @@
 import { SearchSelect } from '../../ui/SearchPicker';
 import { MedicineAnalytics } from './MedicineAnalytics';
-import { useRef, useState } from 'react';
-import { CalendarDays, ChartColumn, History, Plus, Pill, Check } from 'lucide-react';
+import { useState } from 'react';
+import { CalendarDays, ChartColumn, History, Plus, Pill } from 'lucide-react';
 import { ViewTabs } from '../../ui/ViewTabs';
 import {
   medicationFieldsSchema,
   type MedicalRecord,
 } from '../../../../../packages/shared/src/medical';
-import { data, post, type List } from './client';
-import { useLoad, useAction } from './hooks';
+import type { List } from './client';
+import { allPages } from '../../api';
+import { MedicationActions } from './MedicationActions';
+import { dateKey } from '../../../../../packages/shared/src';
+import { useLoad } from './hooks';
 import { medicationKeys, MedicineSheet } from './MedicationForm';
 import { Loading, Pages } from './MedicalStates';
 
+type DoseSchedule = MedicalRecord & { medication?: { id?: string } };
+
 export function Medications({
-  onChanged,
   onAskBean,
   timezone,
 }: {
-  onChanged: () => void;
   onAskBean: () => void;
   timezone: string;
 }) {
@@ -27,17 +30,22 @@ export function Medications({
   );
   const [status, setStatus] = useState('active'),
     [page, setPage] = useState(1),
-    [date] = useState(new Date().toLocaleDateString('en-CA')),
+    [selectedDate, setSelectedDate] = useState(''),
     [version, setVersion] = useState(0),
     [adding, setAdding] = useState(false),
     [editing, setEditing] = useState<MedicalRecord | null>(null);
+  const date = selectedDate || dateKey(new Date().toISOString(), timezone);
   const list = useLoad<List<MedicalRecord>>(
-      'medications?limit=20&page=' + page + (status ? '&status=' + status : ''),
+      medicineView === 'analytics'
+        ? null
+        : 'medications?limit=20&page=' + page + (status ? '&status=' + status : ''),
       version,
     ),
-    schedule = useLoad<
-      List<MedicalRecord & { medication: Record<string, unknown> }> & { date: string }
-    >('medication-schedules?date=' + date, version);
+    schedule = useLoad<DoseSchedule[]>(
+      medicineView === 'today' ? 'medication-schedules?date=' + date : null,
+      version,
+      allPages<DoseSchedule>,
+    );
   const blank = medicationFieldsSchema.parse(
       Object.fromEntries(
         [...medicationKeys, 'sourcePage', 'sourceExcerpt'].map((key) => [key, null]),
@@ -45,7 +53,6 @@ export function Medications({
     ),
     saved = () => {
       setVersion((v) => v + 1);
-      onChanged();
     };
   return (
     <div className="bean-medicines-page">
@@ -126,6 +133,27 @@ export function Medications({
               onSaved={saved}
             />
           )}
+          {medicineView === 'today' && (
+            <>
+              <details className="bean-dose-date">
+                <summary>Schedule settings</summary>
+                <label>
+                  Schedule date
+                  <input
+                    type="date"
+                    value={date}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                  />
+                </label>
+                <p>
+                  Times follow your profile time zone ({timezone}). Dose logs use the
+                  current time.
+                </p>
+              </details>
+              {selectedDate && <p role="status">Showing dose times for {date}.</p>}
+              <Loading state={schedule} />
+            </>
+          )}
           <Loading state={list} />
           {!list.loading && !list.error && !list.result?.data.length && (
             <div className="bean-medicines-empty">
@@ -143,12 +171,15 @@ export function Medications({
               key={med.id + ':' + med.revision}
               record={med}
               times={
-                schedule.result?.data
-                  .filter(
-                    (row) =>
-                      row.data.medicationId === med.id || row.medication.id === med.id,
-                  )
-                  .flatMap((row) => row.data.times as string[]) ?? []
+                medicineView === 'history' || schedule.loading || schedule.error
+                  ? []
+                  : (schedule.result
+                      ?.filter(
+                        (row) =>
+                          row.data.medicationId === med.id ||
+                          row.medication?.id === med.id,
+                      )
+                      .flatMap((row) => row.data.times as string[]) ?? [])
               }
               onSaved={saved}
               onEdit={() => setEditing(med)}
@@ -174,8 +205,6 @@ function MedicationCard({
   onSaved: () => void;
   onEdit: () => void;
 }) {
-  const action = useAction(onSaved),
-    key = useRef(crypto.randomUUID());
   const med = record.data;
   const details = [
     times.join(' · '),
@@ -218,41 +247,7 @@ function MedicationCard({
         {String(med.originalInstructions ?? 'Instructions not recorded.')}
       </p>
       {record.prescriptionId && <small>From your reviewed prescription</small>}
-      {med.status === 'active' && (
-        <div className="exact-dose-actions">
-          {(['taken', 'skipped'] as const).map((status) => (
-            <button
-              key={status}
-              disabled={action.busy}
-              onClick={() =>
-                void action.run(async () => {
-                  await data('medication-logs', {
-                    ...post({
-                      medicationId: record.id,
-                      status,
-                      occurredAt: new Date().toISOString(),
-                      scheduledFor: null,
-                      notes: '',
-                      sideEffects: '',
-                    }),
-                    headers: { 'Idempotency-Key': key.current },
-                  });
-                  key.current = crypto.randomUUID();
-                }, 'Dose log saved.')
-              }
-            >
-              {status === 'taken' ? (
-                <>
-                  <Check size={16} /> Mark taken
-                </>
-              ) : (
-                'Skip'
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-      {action.feedback}
+      <MedicationActions record={record} onSaved={onSaved} />
     </div>
   );
 }

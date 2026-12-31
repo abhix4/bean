@@ -3,7 +3,8 @@ import { medicalService } from '../src/services/documents/medical.service';
 // Opt-in only. This suite sends freshly generated SYNTHETIC records to the selected provider.
 import { beforeAll, beforeEach, afterAll, describe, it, expect } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { migratePatientFixture } from '../tests/migrations';
+import { readFileSync, existsSync } from 'node:fs';
 import { Hono } from 'hono';
 import { createAgentRoutes, type AgentEnv } from '../src/routes/agent';
 import {
@@ -141,13 +142,7 @@ describe.skipIf(!enabled)(
         }),
       );
       db = (await mf.getD1Database('DB')) as unknown as D1Database;
-      for (const file of readdirSync('apps/api/migrations')
-        .filter((f) => f.endsWith('.sql'))
-        .sort())
-        for (const stmt of readFileSync('apps/api/migrations/' + file, 'utf8').split(
-          '--> statement-breakpoint',
-        ))
-          await db.prepare(stmt).run();
+      await migratePatientFixture(db);
     }, 30000);
     afterAll(async () => {
       await mf?.dispose();

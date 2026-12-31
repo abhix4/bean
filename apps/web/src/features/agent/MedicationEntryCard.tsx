@@ -59,7 +59,7 @@ export function MedicationEntryCard({ draft }: { draft: MedicationDraft }) {
               ' · ' +
               String(saved.schedule.data.timezone)
             : 'Saved without dose times.'}{' '}
-          Find it in Records → Medications.
+          Find it in Medicines.
         </small>
       </div>
     );

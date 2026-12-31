@@ -1,6 +1,11 @@
 import { PageLoader } from '../ui/PageLoader';
 import { lazy, Suspense } from 'react';
-import { ReportsSection } from '../features/reports/ReportsSection';
+import { paths } from './navigation';
+const ReportsSection = lazy(() =>
+  import('../features/reports/ReportsSection').then(({ ReportsSection }) => ({
+    default: ReportsSection,
+  })),
+);
 
 const MedicalSection = lazy(() =>
   import('../features/medical/MedicalSection').then((module) => ({
@@ -23,10 +28,41 @@ export function MedicinesPage(props: MedicalPageProps) {
   );
 }
 
-export function DocumentsTab(props: MedicalPageProps) {
+export function DocumentsTab({
+  search,
+  navigate,
+  ...props
+}: MedicalPageProps & { search: string; navigate: (path: string) => void }) {
+  const requested = new URLSearchParams(search).get('view');
+  const view =
+    requested === 'prescriptions' || requested === 'care' || requested === 'timeline'
+      ? requested
+      : 'documents';
+
   return (
     <Suspense fallback={<PageLoader label="Loading documents" />}>
-      <MedicalSection {...props} view="documents" />
+      {view === 'documents' ? (
+        <details className="my-3">
+          <summary className="cursor-pointer py-2 font-medium">More records</summary>
+          <div className="stitch-filter-pills">
+            <button onClick={() => navigate(paths.reports)}>Reports</button>
+            <button onClick={() => navigate(paths.documents + '?view=prescriptions')}>
+              Prescriptions
+            </button>
+            <button onClick={() => navigate(paths.documents + '?view=care')}>
+              Tests &amp; visits
+            </button>
+            <button onClick={() => navigate(paths.documents + '?view=timeline')}>
+              Timeline
+            </button>
+          </div>
+        </details>
+      ) : (
+        <button className="bean-medical-back" onClick={() => navigate(paths.documents)}>
+          Back to documents
+        </button>
+      )}
+      <MedicalSection key={view} {...props} view={view} />
     </Suspense>
   );
 }
@@ -54,12 +90,14 @@ export function ReportsPage({
         description="Original reports & reviewed results"
         onBack={onBack}
       />
-      <ReportsSection
-        reportId={validReportId ? reportId : null}
-        onReportChange={onReportChange}
-        onRecordsChanged={onChanged}
-        onLabRecord={onLabRecord}
-      />
+      <Suspense fallback={<PageLoader label="Loading reports" />}>
+        <ReportsSection
+          reportId={validReportId ? reportId : null}
+          onReportChange={onReportChange}
+          onRecordsChanged={onChanged}
+          onLabRecord={onLabRecord}
+        />
+      </Suspense>
     </div>
   );
 }

@@ -2,6 +2,8 @@ import { PageLoader } from '../../ui/PageLoader';
 import { SearchSelect } from '../../ui/SearchPicker';
 import { useState, useEffect, useRef } from 'react';
 import { Upload, Camera, FileText, X } from 'lucide-react';
+import { useObjectUrl } from '../review/useObjectUrl';
+import { request } from '../../api';
 import { authHeaders } from '../../auth/firebase';
 import type { ReportDto } from '../../../../../packages/shared/src/reports';
 import { needsPassword, ReportRequestError } from './client';
@@ -30,7 +32,6 @@ export function ReportsSection({
       realDataEnabled: false,
     }),
     [file, setFile] = useState<File | null>(null),
-    [localUrl, setLocalUrl] = useState(''),
     [synthetic, setSynthetic] = useState(false),
     [dataClass, setDataClass] = useState<'synthetic' | 'real'>('synthetic'),
     [progress, setProgress] = useState<number | null>(null),
@@ -40,46 +41,49 @@ export function ReportsSection({
   const picker = useRef<HTMLInputElement>(null),
     camera = useRef<HTMLInputElement>(null),
     upload = useRef<XMLHttpRequest | null>(null);
+  const localUrl = useObjectUrl(file);
+  const pending = useRef<AbortController | null>(null);
   async function load(next = 1) {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    const { signal } = controller;
     setLoading(true);
     try {
-      const r = await fetch(`/api/reports?page=${next}&limit=20`, {
-        headers: await authHeaders(),
-      });
-      const body = (await r.json()) as {
+      const body = await request<{
         data: ReportDto[];
         meta: { hasMore: boolean };
         config: typeof caps;
-        error?: { code?: string; message: string; referenceId?: string };
-      };
-      if (!r.ok) throw Error(body.error?.message || 'Unable to load reports');
+      }>(`reports?page=${next}&limit=20`, { signal });
+      if (signal.aborted) return;
       setReports((old) => (next === 1 ? body.data : [...old, ...body.data]));
       setCaps(body.config);
       setHasMore(body.meta.hasMore);
       setPage(next);
       setError('');
     } catch (e) {
-      if (needsPassword(e)) setPasswordRequired(true);
-      setError((e as Error).message);
+      if (!signal.aborted) setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }
   useEffect(() => {
-    void load();
-    return () => upload.current?.abort();
-  }, []);
-  useEffect(() => {
-    if (!file) {
-      setLocalUrl('');
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    setLocalUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+    if (!reportId) void load();
+    return () => {
+      pending.current?.abort();
+      upload.current?.abort();
+      upload.current = null;
+    };
+  }, [reportId]);
   function choose(next: File | undefined) {
-    if (!next) return;
+    if (!next || progress !== null) return;
+    setSynthetic(false);
+    setDataClass('synthetic');
+    setFile(null);
+    setPassword('');
+    setPasswordRequired(false);
+    if (picker.current) picker.current.value = '';
+    if (camera.current) camera.current.value = '';
     setError('');
     setNotice('');
     if (!['application/pdf', 'image/jpeg', 'image/png'].includes(next.type)) {
@@ -90,24 +94,28 @@ export function ReportsSection({
       setError('The selected report is larger than the upload limit.');
       return;
     }
-    setPassword('');
-    setPasswordRequired(false);
     setFile(next);
   }
   async function sendFile() {
-    if (!file || progress !== null) return;
+    if (
+      !file ||
+      progress !== null ||
+      (dataClass === 'synthetic' ? !synthetic : !caps.realDataEnabled)
+    )
+      return;
+    const xhr = new XMLHttpRequest();
+    upload.current = xhr;
     setProgress(0);
     setError('');
     try {
       const headers = await authHeaders();
+      if (upload.current !== xhr) return;
       const form = new FormData();
       form.set('file', file);
       form.set('dataClass', dataClass);
       if (passwordRequired) form.set('password', password);
       const result = await new Promise<{ data: ReportDto; duplicate: boolean }>(
         (resolve, reject) => {
-          const xhr = new XMLHttpRequest();
-          upload.current = xhr;
           xhr.open('POST', '/api/reports');
           for (const [key, value] of Object.entries(headers))
             xhr.setRequestHeader(key, value);
@@ -143,7 +151,6 @@ export function ReportsSection({
           ? 'This file was already uploaded. Its existing report was opened.'
           : 'Report uploaded privately. Review consent before extracting.',
       );
-      await load();
     } catch (e) {
       if (needsPassword(e)) setPasswordRequired(true);
       setError((e as Error).message);
@@ -158,10 +165,7 @@ export function ReportsSection({
       <ReportDetail
         key={reportId}
         id={reportId}
-        back={() => {
-          onReportChange(null);
-          void load();
-        }}
+        back={() => onReportChange(null)}
         onRecordsChanged={onRecordsChanged}
         onLabRecord={onLabRecord}
       />
@@ -184,6 +188,7 @@ export function ReportsSection({
         ref={picker}
         className="sr-only"
         type="file"
+        disabled={progress !== null}
         accept="application/pdf,image/jpeg,image/png"
         aria-label="Choose medical report"
         onChange={(e) => choose(e.target.files?.[0])}
@@ -192,6 +197,7 @@ export function ReportsSection({
         ref={camera}
         className="sr-only"
         type="file"
+        disabled={progress !== null}
         accept="image/jpeg,image/png"
         capture="environment"
         aria-label="Take report photo"
@@ -216,7 +222,10 @@ export function ReportsSection({
               className={button}
               aria-label="Remove chosen file"
               disabled={progress !== null}
-              onClick={() => setFile(null)}
+              onClick={() => {
+                setFile(null);
+                setPassword('');
+              }}
             >
               <X size={15} />
             </button>
@@ -280,13 +289,17 @@ export function ReportsSection({
           {progress !== null && (
             <>
               <progress
+                aria-label="Report upload"
                 className="mt-[10px] h-[7px] w-full accent-[#627f58]"
                 value={progress}
                 max={100}
               />
               <button
                 className={button + ' mt-[10px]'}
-                onClick={() => upload.current?.abort()}
+                onClick={() => {
+                  upload.current?.abort();
+                  upload.current = null;
+                }}
               >
                 Cancel upload
               </button>

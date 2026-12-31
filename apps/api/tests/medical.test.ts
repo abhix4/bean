@@ -1,6 +1,6 @@
 import { beforeAll, afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { readFileSync, readdirSync } from 'node:fs';
+import { migratePatientFixture } from './migrations';
 import { Hono } from 'hono';
 import { repository } from '../src/repositories/health';
 import { reportsRepository } from '../src/repositories/reports.repository';
@@ -54,13 +54,7 @@ beforeAll(async () => {
   );
   db = (await mf.getD1Database('DB')) as unknown as D1Database;
   bucket = (await mf.getR2Bucket('REPORTS_BUCKET')) as unknown as R2Bucket;
-  for (const file of readdirSync('apps/api/migrations')
-    .filter((f) => f.endsWith('.sql'))
-    .sort())
-    for (const sql of readFileSync('apps/api/migrations/' + file, 'utf8').split(
-      '--> statement-breakpoint',
-    ))
-      await db.prepare(sql).run();
+  await migratePatientFixture(db);
 }, 30000);
 afterAll(async () => {
   await mf?.dispose();
@@ -162,6 +156,30 @@ describe('V1.2 medical documents and prescription lifecycle', () => {
       ),
     ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
     expect((await medical.page('medication_schedules', 25, 1)).data).toHaveLength(1);
+  });
+  it('keeps a colliding manual schedule key from partially saving a new card', async () => {
+    const existing = await medical.createMedication(syntheticMedication, 'existing');
+    const schedule = {
+      times: ['08:00'],
+      daysOfWeek: [1],
+      startDate: null,
+      endDate: null,
+      verified: true,
+    };
+    await medical.setSchedule(existing.id, schedule, 'card:schedule');
+    await expect(
+      medical.confirmMedicationEntry(
+        {
+          medication: syntheticMedication,
+          schedule,
+          timezone: 'Asia/Kolkata',
+          confirm: true,
+        },
+        'card',
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(await medical.medicationEntry('card')).toBeNull();
+    expect((await medical.medications(25, 1)).data).toHaveLength(1);
   });
   it('rolls back the medicine if its associated schedule insert fails', async () => {
     await db
@@ -461,6 +479,99 @@ describe('V1.2 medical documents and prescription lifecycle', () => {
     await medical.confirm(rx.id, confirmBody(rx));
     expect((await medical.schedule('2026-12-20', 25, 1)).data).toHaveLength(1);
   });
+  it('returns complete prescription pages, recovers stale drafts and isolates owners', async () => {
+    const { rx } = await accepted();
+    await db
+      .prepare(
+        "UPDATE prescriptions SET state='confirming:stale', updated_at=? WHERE id=?",
+      )
+      .bind('2000-01-01T00:00:00.000Z', rx.id)
+      .run();
+    expect((await medical.listPrescriptions(25, 1)).data).toEqual([]);
+    expect((await medical.listPrescriptions(25, 1, true)).data).toEqual([rx]);
+    const confirmed = await medical.confirm(rx.id, confirmBody(rx));
+    expect(await medical.listPrescriptions(100, 1)).toMatchObject({
+      data: [confirmed],
+      meta: { total: 1, hasMore: false },
+    });
+    expect(await medical.listPrescriptions(1, 2)).toMatchObject({
+      data: [],
+      meta: { total: 1 },
+    });
+    expect((await medicalService(db, other).listPrescriptions(25, 1, true)).data).toEqual(
+      [],
+    );
+  });
+  it('filters adherence by instants even when timestamps use different UTC offsets', async () => {
+    const med = await medical.createMedication(syntheticMedication, 'medicine');
+    await medical.logAdherence(
+      {
+        medicationId: med.id,
+        status: 'taken',
+        occurredAt: '2020-01-02T01:00:00+05:30',
+        scheduledFor: null,
+        notes: '',
+        sideEffects: '',
+      },
+      'event',
+    );
+    const page = async (from: string, to: string) =>
+      routes().request(
+        '/api/medication-logs?' + new URLSearchParams({ from, to }),
+        {},
+        env,
+      );
+    const first = await page('2020-01-01T19:30:00Z', '2020-01-01T19:30:00Z');
+    expect(await first.json()).toMatchObject({ meta: { total: 1 } });
+    const next = await page('2020-01-02T00:00:00Z', '2020-01-03T00:00:00Z');
+    expect(await next.json()).toMatchObject({ meta: { total: 0 } });
+    expect((await page('2020-01-02T00:00:00Z', '2020-01-01T00:00:00Z')).status).toBe(400);
+  });
+  it('requires a laboratory document for completed tests on creation and edit', async () => {
+    const doc = await upload('prescription');
+    const data = {
+      title: 'Test',
+      date: null,
+      interval: null,
+      instructions: '',
+      status: 'completed',
+      completedDocumentId: doc.id,
+    };
+    await expect(medical.saveWork('test_orders', data, 'invalid')).rejects.toMatchObject({
+      code: 'LAB_DOCUMENT_REQUIRED',
+    });
+    const test = await medical.saveWork(
+      'test_orders',
+      { ...data, completedDocumentId: null },
+      'valid',
+    );
+    await expect(
+      medical.updateWork('test_orders', test.id, { revision: 0, data }),
+    ).rejects.toMatchObject({ code: 'LAB_DOCUMENT_REQUIRED' });
+  });
+  it('retires old fixed times on edit and respects medication dates after renewed verification', async () => {
+    const med = await medical.createMedication(syntheticMedication, 'editable');
+    const fixed = {
+      times: ['08:00'],
+      daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+      startDate: null,
+      endDate: null,
+      verified: true,
+    };
+    await medical.setSchedule(med.id, fixed, 'before');
+    expect((await medical.schedule('2026-12-20', 25, 1)).data).toHaveLength(1);
+    await medical.reconcileMedication(med.id, {
+      medication: { ...syntheticMedication, endDate: '2026-12-21' },
+      revision: 0,
+      confirm: true,
+      reason: 'Corrected prescription dates',
+    });
+    expect((await medical.schedule('2026-12-20', 25, 1)).data).toHaveLength(0);
+    await medical.setSchedule(med.id, fixed, 'after');
+    expect((await medical.schedule('2026-12-20', 25, 1)).data).toHaveLength(1);
+    expect((await medical.schedule('2026-12-22', 25, 1)).data).toHaveLength(0);
+    expect((await medical.page('medication_schedules', 25, 1)).data).toHaveLength(2);
+  });
   it('records explicit adherence and side effects without inventing missed events', async () => {
     const { rx } = await accepted();
     await medical.confirm(rx.id, confirmBody(rx));
@@ -626,6 +737,7 @@ describe('V1.2 medical documents and prescription lifecycle', () => {
       'mock',
       'test',
       20,
+      'prescription',
     );
     await db
       .prepare('UPDATE medical_reports SET lease_expires_at=? WHERE id=?')

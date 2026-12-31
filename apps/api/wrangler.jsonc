@@ -6,8 +6,6 @@
     "DEMO_MODE": "true",
     "GEMINI_MODEL": "gemini-3.5-flash-lite",
     "GEMINI_REPORT_MODEL": "gemini-3.5-flash-lite",
-    "OCR_SERVICE_URL": "http://127.0.0.1:8790",
-    "OCR_SERVICE_TOKEN": "local-development-only",
     "REPORT_TIMEOUT_MS": "180000",
     "DOCUMENT_JOB_MAX_ATTEMPTS": "3",
   },
@@ -16,9 +14,9 @@
     "consumers": [
       {
         "queue": "bean-document-jobs",
-        "max_batch_size": 5,
-        "max_batch_timeout": 5,
-        "max_retries": 3,
+        "max_batch_size": 1,
+        "max_batch_timeout": 1,
+        "max_retries": 4,
         "dead_letter_queue": "bean-document-jobs-dlq",
       },
     ],
