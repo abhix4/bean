@@ -6,7 +6,7 @@ import {
   type ReportEnvironment,
 } from '../services/reports/storage.service';
 import type { ReportExtractor } from '../ai/report-extraction/extractor';
-import { AppError } from '../utils/errors';
+import { originalFile, parseUpload } from './document-file';
 export type ReportsEnv = { Bindings: ReportEnvironment; Variables: { userId: string } };
 const id = z.string().uuid();
 const paging = z
@@ -25,34 +25,11 @@ export function createReportRoutes(override?: ReportExtractor) {
   const service = (c: { env: ReportEnvironment; get: (key: 'userId') => string }) =>
     reportService(c.env, c.get('userId'), override);
   routes.post('/reports', async (c) => {
-    if (!c.req.header('Content-Type')?.toLowerCase().startsWith('multipart/form-data;'))
-      throw new AppError(
-        415,
-        'INVALID_UPLOAD_TYPE',
-        'Use multipart/form-data to upload a report.',
-      );
-    const form = await c.req.formData();
-    const keys = [...form.keys()];
-    if (
-      keys.some((k) => !['file', 'dataClass', 'password'].includes(k)) ||
-      keys.some((k) => form.getAll(k).length !== 1)
-    )
-      throw new AppError(
-        400,
-        'INVALID_UPLOAD',
-        'Provide one file and a data classification.',
-      );
-    const file = form.get('file');
-    if (!(file instanceof File))
-      throw new AppError(400, 'FILE_REQUIRED', 'Choose a report file.');
-    const dataClass = z.enum(['synthetic', 'real']).parse(form.get('dataClass'));
-    if (file.size > reportConfig(c.env).maxBytes)
-      throw new AppError(413, 'FILE_TOO_LARGE', 'This file exceeds the upload limit.');
-    const password = z
-      .string()
-      .max(1024)
-      .optional()
-      .parse(form.get('password') ?? undefined);
+    const { file, dataClass, password } = await parseUpload(
+      c.req,
+      reportConfig(c.env).maxBytes,
+      'report',
+    );
     const result = await service(c).upload(file, dataClass, password);
     return c.json(
       { data: result.report, duplicate: result.duplicate },
@@ -67,18 +44,7 @@ export function createReportRoutes(override?: ReportExtractor) {
     c.json({ data: await service(c).get(id.parse(c.req.param('id'))) }),
   );
   routes.get('/reports/:id/file', async (c) => {
-    const { report, object } = await service(c).file(id.parse(c.req.param('id')));
-    return new Response(object.body, {
-      headers: {
-        'Content-Type': report.mimeType,
-        'Content-Length': String(object.size),
-        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(report.originalFilename)}`,
-        'Cache-Control': 'private, no-store',
-        'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': "default-src 'none'; sandbox",
-        'Cross-Origin-Resource-Policy': 'same-origin',
-      },
-    });
+    return originalFile(await service(c).file(id.parse(c.req.param('id'))));
   });
   // Durable timestamps in D1 rate-limit extraction starts across Worker instances.
   routes.post('/reports/:id/extract', async (c) => {

@@ -14,7 +14,6 @@ import {
 import { sha256 } from '../../../../../packages/knowledge/src/hash';
 import {
   extractionSchema,
-  registrationSchema,
   type Extraction,
   type KnowledgeChunk,
 } from '../../../../../packages/knowledge/src/types';
@@ -63,24 +62,38 @@ export function knowledgeIngestion(
         return { state: v.state, idempotent: true };
       const jobId = crypto.randomUUID(),
         now = new Date().toISOString();
-      const claimed = await db
-        .prepare(
-          "UPDATE knowledge_document_versions SET state='embedding',extraction_hash=?,embedding_model=?,ingestion_token=?,updated_at=? WHERE id=? AND state IN ('uploaded','failed') RETURNING id",
-        )
-        .bind(extractionHash, embeddings.identity, jobId, now, id)
-        .first();
-      if (!claimed)
+      const [claimed] = await db.batch([
+        db
+          .prepare(
+            `UPDATE knowledge_document_versions
+          SET state='embedding',extraction_hash=?,embedding_model=?,ingestion_token=?,updated_at=?
+          WHERE id=? AND state IN ('uploaded','failed')
+            AND (extraction_hash IS NULL OR extraction_hash=?)
+            AND (embedding_model IS NULL OR embedding_model=?)`,
+          )
+          .bind(
+            extractionHash,
+            embeddings.identity,
+            jobId,
+            now,
+            id,
+            extractionHash,
+            embeddings.identity,
+          ),
+        db
+          .prepare(
+            `INSERT INTO knowledge_ingestion_jobs (id,document_version_id,state,created_at,updated_at)
+          SELECT ?,id,'embedding',?,? FROM knowledge_document_versions
+          WHERE id=? AND state='embedding' AND ingestion_token=?`,
+          )
+          .bind(jobId, now, now, id, jobId),
+      ]);
+      if (!claimed.meta.changes)
         throw new AppError(
           409,
           'INGESTION_IN_PROGRESS',
           'This version already has an ingestion in progress.',
         );
-      await db
-        .prepare(
-          "INSERT INTO knowledge_ingestion_jobs (id,document_version_id,state,created_at,updated_at) VALUES (?,?,'embedding',?,?)",
-        )
-        .bind(jobId, id, now, now)
-        .run();
       try {
         const warnings = [...extraction.warnings];
         const splitChunks: ExperimentChunk[] = [];
@@ -111,7 +124,6 @@ export function knowledgeIngestion(
             'Phase 1 supports up to 200 chunks; split the source or use Phase 2 ingestion.',
           );
         const key = baseKey(v);
-        const metadata = registrationSchema.parse(JSON.parse(v.metadata_json));
         await bucket.put(
           `knowledge/extracted/${key}/document.json`,
           JSON.stringify(extraction),
@@ -152,17 +164,17 @@ export function knowledgeIngestion(
               ),
           );
         }
-        for (const c of chunks)
-          if (metadata.topics.length)
-            await db.batch(
-              metadata.topics.map((t) =>
-                db
-                  .prepare(
-                    'INSERT INTO knowledge_chunk_topics (chunk_id,topic_id) VALUES (?,?) ON CONFLICT DO NOTHING',
-                  )
-                  .bind(c.id, t),
-              ),
-            );
+        // Insert all chunk/topic pairs in one statement for this version.
+        await db
+          .prepare(
+            `INSERT OR IGNORE INTO knowledge_chunk_topics(chunk_id,topic_id)
+          SELECT c.id,t.value FROM knowledge_chunks c
+          JOIN knowledge_document_versions v ON v.id=c.document_version_id
+          JOIN json_each(v.metadata_json,'$.topics') t
+          WHERE v.id=? AND v.ingestion_token=? AND v.state='embedding'`,
+          )
+          .bind(id, jobId)
+          .run();
         const children = chunks.filter((c) => c.kind === 'child');
         const values = await embedBatches(
           embeddings,
@@ -308,7 +320,7 @@ export function knowledgeIngestion(
           present.add(key);
       if (rows.some((r) => !present.has(r.id)))
         return { state: 'indexing', verified: present.size, expected: rows.length };
-      await db.batch([
+      const [verified] = await db.batch([
         db
           .prepare(
             "UPDATE knowledge_document_versions SET state='review_required',updated_at=? WHERE id=? AND state='indexing'",
@@ -316,34 +328,40 @@ export function knowledgeIngestion(
           .bind(new Date().toISOString(), id),
         db
           .prepare(
-            "UPDATE knowledge_ingestion_jobs SET state='review_required',updated_at=? WHERE document_version_id=? AND state='indexing'",
+            "UPDATE knowledge_ingestion_jobs SET state='review_required',updated_at=? WHERE document_version_id=? AND state='indexing' AND EXISTS(SELECT 1 FROM knowledge_document_versions WHERE id=? AND state='review_required')",
           )
-          .bind(new Date().toISOString(), id),
+          .bind(new Date().toISOString(), id, id),
       ]);
+      if (!verified.meta.changes)
+        throw new AppError(
+          409,
+          'NOT_INDEXING',
+          'This version is no longer awaiting verification.',
+        );
       return { state: 'review_required', verified: present.size, expected: rows.length };
     },
     async retry(id: string) {
       await version(id);
       const now = new Date().toISOString(),
         expired = new Date(Date.now() - 5 * 60000).toISOString();
-      const reset = await db
-        .prepare(
-          "UPDATE knowledge_document_versions SET state='failed',ingestion_token=NULL,updated_at=? WHERE id=? AND (state='failed' OR (state='embedding' AND updated_at<?)) RETURNING id",
-        )
-        .bind(now, id, expired)
-        .first();
-      if (!reset)
+      const [reset] = await db.batch([
+        db
+          .prepare(
+            "UPDATE knowledge_document_versions SET state='failed',ingestion_token=NULL,updated_at=? WHERE id=? AND (state='failed' OR (state='embedding' AND updated_at<?))",
+          )
+          .bind(now, id, expired),
+        db
+          .prepare(
+            "UPDATE knowledge_ingestion_jobs SET state='failed',error_code='ADMIN_RETRY',updated_at=? WHERE document_version_id=? AND state='embedding' AND EXISTS(SELECT 1 FROM knowledge_document_versions WHERE id=? AND state='failed' AND ingestion_token IS NULL)",
+          )
+          .bind(now, id, id),
+      ]);
+      if (!reset.meta.changes)
         throw new AppError(
           409,
           'RETRY_NOT_READY',
           'Only failed attempts or indexing requests interrupted for at least five minutes can be retried.',
         );
-      await db
-        .prepare(
-          "UPDATE knowledge_ingestion_jobs SET state='failed',error_code='ADMIN_RETRY',updated_at=? WHERE document_version_id=? AND state='embedding'",
-        )
-        .bind(now, id)
-        .run();
       return {
         state: 'failed',
         next: 'Resubmit the identical extraction through /ingest.',

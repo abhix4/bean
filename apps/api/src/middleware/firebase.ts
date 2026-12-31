@@ -18,7 +18,8 @@ export async function verifyFirebaseToken(
   });
   const now = Math.floor(Date.now() / 1000);
   if (
-    !payload.sub ||
+    typeof payload.sub !== 'string' ||
+    !payload.sub.trim() ||
     payload.sub.length > 128 ||
     typeof payload.iat !== 'number' ||
     payload.iat > now ||

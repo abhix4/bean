@@ -60,6 +60,7 @@ type Session = {
   id: string;
   version_id: string;
   manifest_hash: string;
+  checksum: string;
   expected_chunks: number;
   expected_children: number;
   expected_parts: number;
@@ -122,7 +123,7 @@ export function freeSync(deps: {
   async function session(id: string, active = true) {
     const row = await db
       .prepare(
-        'SELECT s.*,v.ingestion_token,v.state AS version_state FROM knowledge_sync_sessions s JOIN knowledge_document_versions v ON v.id=s.version_id WHERE s.id=?',
+        'SELECT s.*,v.checksum,v.ingestion_token,v.state AS version_state FROM knowledge_sync_sessions s JOIN knowledge_document_versions v ON v.id=s.version_id WHERE s.id=?',
       )
       .bind(id)
       .first<Session & { ingestion_token: string | null; version_state: string }>();
@@ -316,21 +317,32 @@ export function freeSync(deps: {
         )
         .bind(version.id, input.manifestHash)
         .first<Session>();
-      if (previous && previous.state !== 'cancelled')
+      if (previous && previous.state !== 'cancelled') {
         if (previous.model !== embeddings.identity)
           throw new AppError(
             409,
             'EMBEDDING_MODEL_MISMATCH',
             'Use a new source version and a separate index for a different embedding identity.',
           );
-      if (previous && previous.state !== 'cancelled')
+        if (
+          previous.expected_chunks !== input.expectedChunks ||
+          previous.expected_children !== input.expectedChildren ||
+          previous.expected_parts !== input.expectedParts ||
+          previous.expected_artifacts !== input.expectedArtifacts
+        )
+          throw new AppError(
+            409,
+            'SYNC_PLAN_CHANGED',
+            'Resume with the original manifest and expected counts.',
+          );
         return {
           sessionId: previous.id,
           versionId: version.id,
           state: previous.state,
           model: previous.model,
         };
-      if (version.state !== 'uploaded' && version.state !== 'failed')
+      }
+      if (version.state !== 'uploaded' || version.extraction_hash)
         throw new AppError(
           409,
           'IMMUTABLE_VERSION',
@@ -356,7 +368,7 @@ export function freeSync(deps: {
       await db.batch([
         db
           .prepare(
-            "INSERT INTO knowledge_sync_sessions (id,version_id,manifest_hash,expected_chunks,expected_children,expected_parts,expected_artifacts,model,state,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,'active',?,? WHERE NOT EXISTS(SELECT 1 FROM knowledge_sync_sessions WHERE state='active') AND EXISTS(SELECT 1 FROM knowledge_document_versions WHERE id=? AND state IN ('uploaded','failed'))",
+            "INSERT INTO knowledge_sync_sessions (id,version_id,manifest_hash,expected_chunks,expected_children,expected_parts,expected_artifacts,model,state,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,'active',?,? WHERE NOT EXISTS(SELECT 1 FROM knowledge_sync_sessions WHERE state='active') AND EXISTS(SELECT 1 FROM knowledge_document_versions WHERE id=? AND state='uploaded' AND extraction_hash IS NULL)",
           )
           .bind(
             id,
@@ -417,7 +429,10 @@ export function freeSync(deps: {
         );
       await charge({ ...requestCost, r2ClassB: 1 });
       const digest = await sha256(bytes);
-      if (digest !== expected)
+      if (
+        digest !== expected ||
+        (kind === 'source' && s.expected_parts === 1 && digest !== s.checksum)
+      )
         throw new AppError(
           409,
           'PART_CHECKSUM_MISMATCH',
@@ -467,6 +482,16 @@ export function freeSync(deps: {
         input = syncBatchSchema.parse(raw),
         payload = JSON.stringify(input),
         digest = await sha256(payload);
+      if (
+        ordinal < 0 ||
+        ordinal >= s.expected_chunks ||
+        new Set(input.chunks.map((c) => c.id)).size !== input.chunks.length
+      )
+        throw new AppError(
+          422,
+          'CHUNK_VALIDATION_FAILED',
+          'Chunk batches need a planned ordinal and distinct identifiers.',
+        );
       await charge(requestCost);
       const old = await receipt(s, 'chunks', ordinal);
       if (old) {
@@ -517,32 +542,49 @@ export function freeSync(deps: {
         r2ClassA: 1,
       });
       const now = new Date().toISOString();
-      for (const c of input.chunks)
-        await db
-          .prepare(
-            "INSERT INTO knowledge_chunks (id,document_version_id,parent_chunk_id,kind,content,retrieval_text,heading_path,page_start,page_end,printed_page_label,block_ids,content_hash,token_count,status,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',?,? WHERE EXISTS(SELECT 1 FROM knowledge_document_versions WHERE id=? AND ingestion_token=? AND state='syncing') ON CONFLICT(id) DO NOTHING",
-          )
-          .bind(
-            c.id,
-            s.version_id,
-            c.parentChunkId,
-            c.kind,
-            c.content,
-            c.retrievalText,
-            JSON.stringify(c.headingPath),
-            c.pageStart,
-            c.pageEnd,
-            c.printedPageLabel ?? null,
-            JSON.stringify(c.blockIds),
-            c.contentHash,
-            c.tokenCount,
-            now,
-            now,
-            s.version_id,
-            s.id,
-          )
-          .run();
-      const key = `knowledge/sync/${s.version_id}/${s.id}/chunks-${ordinal}.json`;
+      const inserted = await db.batch(
+        input.chunks.map((c) =>
+          db
+            .prepare(
+              `INSERT INTO knowledge_chunks (id,document_version_id,parent_chunk_id,kind,content,retrieval_text,heading_path,page_start,page_end,printed_page_label,block_ids,content_hash,token_count,status,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',?,? WHERE EXISTS(SELECT 1 FROM knowledge_document_versions WHERE id=? AND ingestion_token=? AND state='syncing') ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at
+              WHERE knowledge_chunks.document_version_id=excluded.document_version_id
+              AND knowledge_chunks.kind=excluded.kind AND knowledge_chunks.status='draft'
+              AND knowledge_chunks.parent_chunk_id IS excluded.parent_chunk_id
+              AND knowledge_chunks.content_hash=excluded.content_hash
+              AND knowledge_chunks.retrieval_text=excluded.retrieval_text
+              AND knowledge_chunks.heading_path=excluded.heading_path
+              AND knowledge_chunks.page_start=excluded.page_start AND knowledge_chunks.page_end=excluded.page_end
+              AND knowledge_chunks.printed_page_label IS excluded.printed_page_label
+              AND knowledge_chunks.block_ids=excluded.block_ids`,
+            )
+            .bind(
+              c.id,
+              s.version_id,
+              c.parentChunkId,
+              c.kind,
+              c.content,
+              c.retrievalText,
+              JSON.stringify(c.headingPath),
+              c.pageStart,
+              c.pageEnd,
+              c.printedPageLabel ?? null,
+              JSON.stringify(c.blockIds),
+              c.contentHash,
+              c.tokenCount,
+              now,
+              now,
+              s.version_id,
+              s.id,
+            ),
+        ),
+      );
+      if (inserted.some((r) => !r.meta.changes))
+        throw new AppError(
+          409,
+          'BATCH_CONFLICT',
+          'Existing chunk content or provenance differs from this batch.',
+        );
+      const key = `knowledge/sync/${s.version_id}/${s.id}/chunks-${ordinal}-${digest}.json`;
       await bucket.put(key, payload, {
         customMetadata: {
           sha256: digest,
@@ -652,6 +694,7 @@ export function freeSync(deps: {
           if (old?.state === 'indexing' && !acceptUncertain)
             return {
               state: 'indexing',
+              uncertain: true,
               retry:
                 'Previous mutation is ambiguous; wait for visibility or explicitly accept an uncertain retry.',
             };
@@ -659,6 +702,11 @@ export function freeSync(deps: {
             await charge({
               vectorStoredDimensions: children.length * embeddings.dimensions,
               vectorQueriedDimensions: children.length * embeddings.dimensions,
+            });
+            // Record the attempt before the external mutation. A timeout can
+            // happen after Vectorize accepted it but before we saved a receipt.
+            await save(s, 'index', ordinal, chunks.payload_hash, 'indexing', {
+              children: children.length,
             });
             await vectors.upsert(
               children.map((c, i) => ({ id: c.id, values: values[i] })),
@@ -703,10 +751,11 @@ export function freeSync(deps: {
           'ALREADY_COMPLETE',
           'Retire a completed source through the existing retirement API.',
         );
-      await db.batch([
+      if (s.state === 'cancelled') return { state: 'cancelled' };
+      const [cancelled] = await db.batch([
         db
           .prepare(
-            "UPDATE knowledge_sync_sessions SET state='cancelled',updated_at=? WHERE id=?",
+            "UPDATE knowledge_sync_sessions SET state='cancelled',updated_at=? WHERE id=? AND state='active'",
           )
           .bind(new Date().toISOString(), id),
         db
@@ -715,6 +764,12 @@ export function freeSync(deps: {
           )
           .bind(new Date().toISOString(), s.version_id, id),
       ]);
+      if (!cancelled.meta.changes && (await session(id, false)).state !== 'cancelled')
+        throw new AppError(
+          409,
+          'ALREADY_COMPLETE',
+          'Synchronization has already completed.',
+        );
       return { state: 'cancelled' };
     },
     async finish(id: string) {
@@ -729,23 +784,31 @@ export function freeSync(deps: {
       });
       const counts = await db
         .prepare(
-          "SELECT COUNT(*) AS total,SUM(CASE WHEN kind='child' THEN 1 ELSE 0 END) AS children FROM knowledge_chunks WHERE document_version_id=?",
+          `SELECT COUNT(*) AS total,SUM(CASE WHEN kind='child' THEN 1 ELSE 0 END) AS children,
+            (SELECT COUNT(DISTINCT child.value) FROM knowledge_sync_receipts r
+              JOIN json_each(r.data,'$.children') child
+              WHERE r.session_id=? AND r.kind='chunks' AND r.state='complete') AS receipted
+            FROM knowledge_chunks WHERE document_version_id=?`,
         )
-        .bind(s.version_id)
-        .first<{ total: number; children: number }>();
+        .bind(id, s.version_id)
+        .first<{ total: number; children: number; receipted: number }>();
       const receipts = (
         await db
           .prepare(
-            'SELECT kind,state,COUNT(*) AS n FROM knowledge_sync_receipts WHERE session_id=? GROUP BY kind,state',
+            `SELECT kind,state,COUNT(*) AS n,SUM(json_extract(data,'$.count')) AS chunks
+              FROM knowledge_sync_receipts WHERE session_id=? GROUP BY kind,state`,
           )
           .bind(id)
-          .all<{ kind: string; state: string; n: number }>()
+          .all<{ kind: string; state: string; n: number; chunks: number | null }>()
       ).results;
       const n = (kind: string, state: string) =>
         receipts.find((r) => r.kind === kind && r.state === state)?.n || 0;
       if (
         counts?.total !== s.expected_chunks ||
         counts.children !== s.expected_children ||
+        counts.receipted !== s.expected_children ||
+        receipts.find((r) => r.kind === 'chunks' && r.state === 'complete')?.chunks !==
+          s.expected_chunks ||
         n('source', 'complete') !== s.expected_parts ||
         n('artifact', 'complete') !== s.expected_artifacts ||
         n('chunks', 'complete') !== n('index', 'verified')
@@ -768,20 +831,29 @@ export function freeSync(deps: {
         )
         .bind(id)
         .first<{ bytes: number }>();
-      await bucket.put(
-        original!.original_key,
-        JSON.stringify({
-          schemaVersion: 2,
-          sourceSha256: original!.checksum,
-          bytes: size?.bytes || 0,
-          partBytes: 1024 * 1024,
-          partCount: s.expected_parts,
-          receiptPrefix: `knowledge/receipts/${s.version_id}/${id}/source-`,
-          checksumVerified: 'locally; each upload part verified by Worker',
-          attemptId: id,
-          createdAt: new Date().toISOString(),
-        }),
-      );
+      if (!original)
+        throw new AppError(
+          409,
+          'SOURCE_NOT_FOUND',
+          'Source registration no longer exists.',
+        );
+      // A Studio upload may already own a complete PDF. Never replace it with
+      // the multipart synchronization manifest.
+      if (original.original_key.endsWith('/manifest.json'))
+        await bucket.put(
+          original.original_key,
+          JSON.stringify({
+            schemaVersion: 2,
+            sourceSha256: original.checksum,
+            bytes: size?.bytes || 0,
+            partBytes: 1024 * 1024,
+            partCount: s.expected_parts,
+            receiptPrefix: `knowledge/receipts/${s.version_id}/${id}/source-`,
+            checksumVerified: 'locally; each upload part verified by Worker',
+            attemptId: id,
+            createdAt: new Date().toISOString(),
+          }),
+        );
       await bucket.put(
         key,
         JSON.stringify({
@@ -796,16 +868,31 @@ export function freeSync(deps: {
       await db.batch([
         db
           .prepare(
-            "UPDATE knowledge_document_versions SET state='review_required',chunk_count=?,manifest_key=?,updated_at=? WHERE id=? AND ingestion_token=? AND state='syncing'",
+            "UPDATE knowledge_document_versions SET state='review_required',chunk_count=?,manifest_key=?,updated_at=? WHERE id=? AND ingestion_token=? AND state='syncing' AND (SELECT count(*) FROM knowledge_chunks WHERE document_version_id=?)=?",
           )
-          .bind(counts.total, key, new Date().toISOString(), s.version_id, id),
+          .bind(
+            counts.total,
+            key,
+            new Date().toISOString(),
+            s.version_id,
+            id,
+            s.version_id,
+            counts.total,
+          ),
         db
           .prepare(
             "UPDATE knowledge_sync_sessions SET state='complete',updated_at=? WHERE id=? AND EXISTS(SELECT 1 FROM knowledge_document_versions WHERE id=? AND ingestion_token=? AND state='review_required')",
           )
           .bind(new Date().toISOString(), id, s.version_id, id),
       ]);
-      return { state: (await session(id, false)).state, reviewRequired: true };
+      const current = await session(id, false);
+      if (current.state !== 'complete')
+        throw new AppError(
+          409,
+          'SYNC_INCOMPLETE',
+          'Synchronization changed before completion.',
+        );
+      return { state: current.state, reviewRequired: true };
     },
     async pruneRetired(versionId: string, limit = 20) {
       await charge({ ...requestCost, r2ClassB: 1 });
@@ -827,6 +914,8 @@ export function freeSync(deps: {
           .bind(versionId, limit)
           .all<{ id: string }>()
       ).results;
+      if (!rows.length)
+        return { state: 'pruned', verifiedRemoved: 0, citationsPreserved: true };
       await vectors.remove(rows.map((r) => r.id));
       const remaining = await vectors.present(rows.map((r) => r.id));
       if (remaining.length)

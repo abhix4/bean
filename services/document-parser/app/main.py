@@ -12,23 +12,42 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request, HTTPException, Depends
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 root = Path(os.environ.get("PARSER_DATA_DIR", "/tmp/bean-document-parser"))
-root.mkdir(parents=True, exist_ok=True)
+root.mkdir(parents=True, exist_ok=True, mode=0o700)
 executor = ThreadPoolExecutor(max_workers=1)
 slots = threading.BoundedSemaphore(1)
 embed_lock = threading.Lock()
 model = None
 MAX_STUDIO_PAGES = 30
+MAX_PDF_BYTES = 10 * 1024 * 1024
+MAX_EMBED_BYTES = 2 * 1024 * 1024
+
+
+@app.middleware("http")
+async def private_responses(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+async def read_bounded(request: Request, limit: int) -> bytearray:
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > limit:
+            raise HTTPException(413, "Input too large")
+        data.extend(chunk)
+    return data
 
 
 def auth(request: Request):
     token = os.environ.get("PARSER_TOKEN", "")
-    if len(token) < 24:
+    if len(token) < 24 or not token.isascii():
         raise HTTPException(503, "PARSER_TOKEN must have at least 24 characters")
-    if not hmac.compare_digest(request.headers.get("authorization", ""), f"Bearer {token}"):
+    if not hmac.compare_digest(request.headers.get("authorization", "").encode(), f"Bearer {token}".encode()):
         raise HTTPException(401, "Unauthorized")
 
 
@@ -56,7 +75,7 @@ def run_job(folder: Path):
         command = [
             sys.executable, "-m", "app.extract", str(source),
             str(folder / "artifacts"), "--max-pages", str(MAX_STUDIO_PAGES),
-            "--max-bytes", str(10 * 1024 * 1024),
+            "--max-bytes", str(MAX_PDF_BYTES),
         ]
         if os.environ.get("PARSER_OFFLINE") == "true":
             command.append("--offline")
@@ -79,32 +98,32 @@ def health():
 async def extract(request: Request):
     if request.headers.get("content-type", "").split(";")[0] != "application/pdf":
         raise HTTPException(415, "PDF required")
-    data = bytearray()
-    async for chunk in request.stream():
-        data.extend(chunk)
-        if len(data) > 10 * 1024 * 1024:
-            raise HTTPException(413, "PDF too large")
-    if not data.startswith(b"%PDF-"):
-        raise HTTPException(415, "Invalid PDF")
-    job_id = hashlib.sha256(data).hexdigest()
-    folder = root / job_id
-    if (folder / "status.json").exists():
-        status = json.loads((folder / "status.json").read_text())
-        if status["state"] == "complete":
-            return status
-        if status["state"] == "extracting":
-            raise HTTPException(409, "Job is running; after a process restart retry with a new data directory")
+    # One process owns this data directory. Reserve capacity before buffering
+    # a PDF. An extracting marker with a free slot is from a previous process.
     if not slots.acquire(blocking=False):
         raise HTTPException(429, "Parser busy")
+    submitted = False
     try:
-        folder.mkdir(exist_ok=True)
+        data = await read_bounded(request, MAX_PDF_BYTES)
+        if not data.startswith(b"%PDF-"):
+            raise HTTPException(415, "Invalid PDF")
+        job_id = hashlib.sha256(data).hexdigest()
+        folder = root / job_id
+        folder.mkdir(exist_ok=True, mode=0o700)
+        status_file = folder / "status.json"
+        if status_file.exists():
+            status = json.loads(status_file.read_text())
+            if status["state"] == "complete" and (folder / "artifacts/document.json").is_file():
+                return status
         (folder / "source.pdf").write_bytes(data)
         save_status(folder, "queued")
         executor.submit(run_job, folder)
-    except Exception:
-        slots.release()
-        raise
-    return {"jobId": job_id, "state": "queued"}
+        submitted = True
+        return {"jobId": job_id, "state": "queued"}
+    finally:
+        # run_job releases the slot after a successful handoff.
+        if not submitted:
+            slots.release()
 
 
 def job_folder(job_id):
@@ -127,20 +146,36 @@ def artifact(job_id: str):
     status = json.loads((folder / "status.json").read_text())
     if status["state"] != "complete":
         raise HTTPException(409, "Not complete")
-    return FileResponse(folder / "artifacts/document.json", media_type="application/json")
+    path = folder / "artifacts/document.json"
+    if not path.is_file():
+        raise HTTPException(409, "Artifact missing. Retry extraction.")
+    return FileResponse(path, media_type="application/json")
 
 
 class EmbeddingInput(BaseModel):
     texts: list[str] = Field(min_length=1, max_length=16)
 
 
-@app.post("/embed", dependencies=[Depends(auth)])
-def embed(body: EmbeddingInput):
-    global model
-    if not os.environ.get("LOCAL_EMBEDDINGS") == "true":
+async def embedding_input(request: Request) -> EmbeddingInput:
+    # Authenticate before reading JSON. Keep raw submitted text out of
+    # validation errors, including errors for malformed or oversized inputs.
+    auth(request)
+    if os.environ.get("LOCAL_EMBEDDINGS") != "true":
         raise HTTPException(404, "Local embeddings disabled")
+    if request.headers.get("content-type", "").split(";")[0] != "application/json":
+        raise HTTPException(415, "JSON required")
+    try:
+        body = EmbeddingInput.model_validate_json(await read_bounded(request, MAX_EMBED_BYTES))
+    except ValidationError:
+        raise HTTPException(422, "Invalid embedding input") from None
     if any(not t.strip() or len(t) > 10000 for t in body.texts):
         raise HTTPException(422, "Invalid embedding input")
+    return body
+
+
+@app.post("/embed")
+def embed(body: EmbeddingInput = Depends(embedding_input)):
+    global model
     if not embed_lock.acquire(blocking=False):
         raise HTTPException(429, "Embedding service busy")
     try:
@@ -148,7 +183,7 @@ def embed(body: EmbeddingInput):
             from sentence_transformers import SentenceTransformer
             import torch
             torch.set_num_threads(2)
-            model = SentenceTransformer("BAAI/bge-base-en-v1.5", revision="a5beb1e3e68b9ab74eb54cfd186867f64f240e1a", device="cpu")
+            model = SentenceTransformer("BAAI/bge-base-en-v1.5", revision="a5beb1e3e68b9ab74eb54cfd186867f64f240e1a", device="cpu", local_files_only=os.environ.get("PARSER_OFFLINE") == "true")
         # Check before encode, which otherwise silently truncates.
         if any(len(model.tokenizer(t)["input_ids"]) > 512 for t in body.texts):
             raise HTTPException(422, "Embedding input exceeds 512 tokens")

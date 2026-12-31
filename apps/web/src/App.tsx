@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import {
   kinds,
@@ -7,7 +7,9 @@ import {
   type HealthRecord,
   type Profile,
 } from '../../../packages/shared/src';
-import { auth, conversationStorageKey, geminiConsentStorageKey } from './auth/firebase';
+import { auth } from './auth/firebase';
+import { deleteAccount } from './features/profile/delete-account';
+import { OnboardingGate } from './features/onboarding/OnboardingGate';
 import { LogEntryDialog } from './features/logs/LogEntryDialog';
 import { HomeScreen } from './features/home/HomeScreen';
 import { profileDefaults } from './features/profile/defaults';
@@ -17,8 +19,7 @@ import {
   type DateRange,
   type RecordPeriod,
 } from './features/records/record-dates';
-import { api, allRecords } from './features/records/client';
-import { LogModal } from './features/records/LogModal';
+import { data as api, allPages } from './api';
 import { AskBeanPage } from './pages/AskBeanPage';
 import { LogsPage } from './pages/LogsPage';
 import { DocumentsTab, MedicinesPage, ReportsPage } from './pages/MedicalPages';
@@ -35,7 +36,22 @@ const userProfileDefaults = (saved: Partial<Profile> | null = null) =>
     Intl.DateTimeFormat().resolvedOptions().timeZone,
   );
 
-export function App() {
+const LogModal = lazy(() =>
+  import('./features/records/LogModal').then(({ LogModal }) => ({ default: LogModal })),
+);
+
+export function Workspace() {
+  const user = auth?.currentUser;
+  return user ? (
+    <OnboardingGate identity={user}>
+      {(profile) => <App initialProfile={profile} />}
+    </OnboardingGate>
+  ) : (
+    <App />
+  );
+}
+
+function App({ initialProfile }: { initialProfile?: Profile }) {
   const { path, search, navigate, goBack } = usePageLocation();
   const screen =
     path === paths.logs
@@ -52,7 +68,9 @@ export function App() {
   const [measurementView, setMeasurementView] = useState<MeasurementView>('analytics');
   const [labMarker, setLabMarker] = useState('');
   const [highlightedRecord, setHighlightedRecord] = useState<string | null>(null);
-  const [profile, setProfile] = useState<Profile>(() => userProfileDefaults()),
+  const [profile, setProfile] = useState<Profile>(() =>
+      userProfileDefaults(initialProfile),
+    ),
     [rows, setRows] = useState<Record<Kind, HealthRecord[]>>({
       fluids: [],
       urine: [],
@@ -60,7 +78,7 @@ export function App() {
       labs: [],
       logs: [],
     }),
-    [opening, setOpening] = useState(true),
+    [opened, setOpened] = useState(false),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(''),
     [modal, setModal] = useState<Kind | null>(null),
@@ -82,30 +100,46 @@ export function App() {
     setModal(null);
   }, [path]);
 
-  async function refresh() {
+  const pending = useRef<AbortController | null>(null);
+  async function refresh(kind?: Kind, savedProfile?: Profile) {
+    // If two mutations overlap, include both in the replacement snapshot.
+    const dirty = kind && !pending.current && !error ? [kind] : kinds;
+    pending.current?.abort();
+    const controller = new AbortController();
+    const { signal } = controller;
+    pending.current = controller;
     setLoading(true);
     try {
-      const [p, ...r] = await Promise.all([
-        api<Profile>('profile'),
-        ...kinds.map((k) => allRecords(k)),
+      const [nextProfile, pages] = await Promise.all([
+        savedProfile ?? (dirty !== kinds ? null : api<Profile>('profile', { signal })),
+        Promise.all(
+          dirty.map(async (k) => [k, await allPages<HealthRecord>(k, signal)] as const),
+        ),
       ]);
-      setProfile(userProfileDefaults(p as Profile));
-      setRows(
-        Object.fromEntries(kinds.map((k, i) => [k, r[i]])) as Record<
-          Kind,
-          HealthRecord[]
-        >,
-      );
+      if (signal.aborted) return;
+      if (nextProfile) setProfile(userProfileDefaults(nextProfile));
+      setRows((previous) => ({ ...previous, ...Object.fromEntries(pages) }));
+      setOpened(true);
       setError('');
     } catch (e) {
-      setError((e as Error).message);
+      if (!signal.aborted) {
+        controller.abort();
+        setError(e instanceof Error ? e.message : 'Unable to load your records.');
+      }
     } finally {
-      setLoading(false);
+      if (pending.current === controller) {
+        pending.current = null;
+        setLoading(false);
+      }
     }
   }
   useEffect(() => {
-    void refresh().finally(() => setOpening(false));
-  }, []);
+    void refresh(undefined, initialProfile);
+    return () => {
+      pending.current?.abort();
+      pending.current = null;
+    };
+  }, [initialProfile]);
   useEffect(() => {
     if (toast) {
       const t = setTimeout(() => setToast(''), 3000);
@@ -132,7 +166,7 @@ export function App() {
           ? 'Entry updated'
           : 'A little moment, recorded',
     );
-    void refresh();
+    void refresh(modal);
   }
   function showReport(id: string | null) {
     navigate(
@@ -153,7 +187,7 @@ export function App() {
     try {
       await api(kind + '/' + record.id, { method: 'DELETE' });
       setToast(logs ? 'Log deleted' : 'Entry deleted');
-      void refresh();
+      void refresh(kind);
     } catch (error) {
       setError((error as Error).message);
     }
@@ -191,7 +225,15 @@ export function App() {
     setMeasurementView('history');
     backToRecords();
   }
-  if (opening) return <PageLoader label="Loading Bean" />;
+  if (!opened)
+    return loading ? (
+      <PageLoader label="Loading Bean" />
+    ) : (
+      <main className="app-error" role="alert">
+        {error}
+        <button onClick={() => void refresh()}>Retry</button>
+      </main>
+    );
   return (
     <div data-testid="mobile-app" data-screen={screen} className="kidney-app">
       <div key={path} className="page-transition" aria-hidden="true" />
@@ -226,7 +268,7 @@ export function App() {
           <ReportsPage
             search={search}
             onReportChange={showReport}
-            onChanged={medicalProps.onChanged}
+            onChanged={() => void refresh('labs')}
             onBack={backToRecords}
             onLabRecord={(id, reportDate) => {
               const record = rows.labs.find((row) => row.id === id);
@@ -254,7 +296,9 @@ export function App() {
               setMeasurementView(view);
               if (path === paths.documents) backToRecords();
             }}
-            documents={<DocumentsTab {...medicalProps} />}
+            documents={
+              <DocumentsTab {...medicalProps} search={search} navigate={navigate} />
+            }
             labMarker={labMarker}
             trackedLabMarkers={profile.dailyLabMarkers}
             setLabMarker={setLabMarker}
@@ -301,18 +345,8 @@ export function App() {
               setProfile(userProfileDefaults(saved));
             }}
             onDelete={async () => {
-              if (
-                !confirm(
-                  'Permanently delete your profile, records, conversations and original reports?',
-                )
-              )
-                return;
               try {
-                await api('profile', { method: 'DELETE' });
-                localStorage.removeItem(conversationStorageKey());
-                localStorage.removeItem(geminiConsentStorageKey());
-                localStorage.removeItem('kanso-conversation');
-                window.location.reload();
+                await deleteAccount();
               } catch (error) {
                 setError((error as Error).message);
               }
@@ -342,7 +376,6 @@ export function App() {
         active={screen === 'logs' ? 'records' : screen}
         path={path}
         onNavigate={(href) => {
-          setError('');
           setHighlightedRecord(null);
           navigate(href);
         }}
@@ -367,14 +400,16 @@ export function App() {
         />
       ) : (
         modal && (
-          <LogModal
-            key={edit?.id ?? 'new'}
-            onKindChange={setModal}
-            kind={modal}
-            record={edit}
-            close={() => setModal(null)}
-            save={saveEntry}
-          />
+          <Suspense fallback={<PageLoader label="Opening entry" />}>
+            <LogModal
+              key={edit?.id ?? 'new'}
+              onKindChange={setModal}
+              kind={modal}
+              record={edit}
+              close={() => setModal(null)}
+              save={saveEntry}
+            />
+          </Suspense>
         )
       )}
     </div>

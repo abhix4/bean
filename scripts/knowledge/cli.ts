@@ -1,3 +1,4 @@
+import { knowledgeEndpoint } from './endpoint.ts';
 import { parseArgs } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { LocalKnowledge, type LocalConfig } from './local.ts';
@@ -43,13 +44,10 @@ if (values.help) {
         throw new Error(
           'Budget reconciliation requires explicit --api. Local estimates use the estimate command.',
         );
-      const target = new URL(values.api);
-      if (
-        target.protocol !== 'https:' &&
-        !['127.0.0.1', 'localhost'].includes(target.hostname)
-      )
-        throw new Error('USE_HTTPS');
+      const target = knowledgeEndpoint(values.api);
       const response = await fetch(new URL('/api/admin/knowledge/cloud-budget', target), {
+        redirect: 'error',
+        signal: AbortSignal.timeout(180000),
         method: values.baseline ? 'PUT' : 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -84,7 +82,9 @@ if (values.help) {
       switch (command) {
         case 'resume':
         case 'retry':
-          console.log(JSON.stringify(await local.resume(id, command === 'retry')));
+          console.log(
+            JSON.stringify(await local.resume(id, command === 'retry', values.offline)),
+          );
           break;
         case 'status':
         case 'failures':

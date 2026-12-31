@@ -157,14 +157,16 @@ await page.getByRole('button', { name: 'Send message', exact: true }).click();
 await page.waitForFunction(() => {
   const reply =
     [...document.querySelectorAll('.kidney-chat-markdown')].at(-1)?.textContent ?? '';
+  const stop = document.querySelector('button[aria-label="Stop response"]');
+  // Observe the partial reply and its stop control in the same animation frame.
   return (
-    reply.startsWith('This reply arrives') && !reply.includes('entire answer to finish.')
+    reply.startsWith('This reply arrives') &&
+    !reply.includes('entire answer to finish.') &&
+    stop &&
+    stop.getBoundingClientRect().height > 0 &&
+    getComputedStyle(stop).visibility === 'visible'
   );
 });
-assert.equal(
-  await page.getByRole('button', { name: 'Stop response', exact: true }).isVisible(),
-  true,
-);
 await page
   .getByText(
     'This reply arrives a little at a time, so you can start reading while Bean is still writing. The remaining words continue streaming into the same message without waiting for the entire answer to finish.',

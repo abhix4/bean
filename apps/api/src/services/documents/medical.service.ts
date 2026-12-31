@@ -60,15 +60,22 @@ export function medicalService(db: D1Database, userId: string) {
     }
     if (!includeDraft && row.state !== 'confirmed')
       throw new AppError(404, 'NOT_FOUND', 'Record not found');
-    const original = parsed(row),
-      metadata = { ...original.metadata, ...JSON.parse(String(row.corrections_json)) };
     const doc = row.document_id ? await repo.document(String(row.document_id)) : null;
     const items = await repo.all(
       'SELECT * FROM prescription_items WHERE prescription_id=? AND user_id=? ORDER BY item_index',
       [id, userId],
     );
+    return prescriptionDetail(row, items, Number(doc?.page_count ?? 200));
+  }
+  function prescriptionDetail(
+    row: SqlRow,
+    items: SqlRow[],
+    pageCount: number,
+  ): PrescriptionDetail {
+    const original = parsed(row),
+      metadata = { ...original.metadata, ...JSON.parse(String(row.corrections_json)) };
     return {
-      id,
+      id: String(row.id),
       documentId: row.document_id as string | null,
       state: String(row.state),
       revision: Number(row.revision),
@@ -97,11 +104,7 @@ export function medicalService(db: D1Database, userId: string) {
           schedule: item.schedule_json
             ? fixedScheduleSchema.parse(JSON.parse(String(item.schedule_json)))
             : null,
-          warnings: validateMedication(
-            effective,
-            Number(doc?.page_count ?? 200),
-            original,
-          ),
+          warnings: validateMedication(effective, pageCount, original),
           confirmed: !!item.confirmed,
         };
       }),
@@ -109,21 +112,54 @@ export function medicalService(db: D1Database, userId: string) {
   }
   async function listPrescriptions(limit: number, page: number, includeDraft = false) {
     const condition = includeDraft ? '' : " AND state='confirmed'";
-    const rows = await repo.all(
-      `SELECT id FROM prescriptions WHERE user_id=?${condition} ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`,
-      [userId, limit, (page - 1) * limit],
-    );
-    const total = Number(
-      (
-        await repo.one(
-          `SELECT count(*) AS n FROM prescriptions WHERE user_id=?${condition}`,
-          [userId],
-        )
-      )?.n ?? 0,
-    );
+    const selected = `FROM prescriptions WHERE user_id=?${condition} ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`;
+    const params = [userId, limit, (page - 1) * limit];
+    // Query the page and its items in the same D1 snapshot. An ID subquery
+    // avoids repeating large extraction payloads or exceeding D1's bind limit.
+    const queries = [
+      repo.statement(
+        `SELECT p.*, r.page_count
+        FROM (SELECT * ${selected}) p
+        LEFT JOIN medical_reports r ON r.id=p.document_id AND r.user_id=p.user_id
+        ORDER BY p.created_at DESC,p.id DESC`,
+        params,
+      ),
+      repo.statement(
+        `SELECT id, prescription_id, original_json, corrections_json, schedule_json,
+        review_status, revision, confirmed FROM prescription_items
+        WHERE user_id=? AND prescription_id IN (SELECT id ${selected})
+        ORDER BY prescription_id, item_index`,
+        [userId, ...params],
+      ),
+      repo.statement(
+        `SELECT count(*) AS n FROM prescriptions WHERE user_id=?${condition}`,
+        [userId],
+      ),
+    ];
+    if (includeDraft) {
+      queries.unshift(
+        repo.statement(
+          "UPDATE prescriptions SET state='draft' WHERE user_id=? AND state LIKE 'confirming:%' AND updated_at<?",
+          [userId, new Date(Date.now() - 120000).toISOString()],
+        ),
+      );
+    }
+    const [rows, items, count] = (await db.batch<SqlRow>(queries)).slice(-3);
+    const grouped = new Map<string, SqlRow[]>();
+    for (const item of items.results) {
+      const id = String(item.prescription_id);
+      const group = grouped.get(id);
+      if (group) group.push(item);
+      else grouped.set(id, [item]);
+    }
+    const total = Number(count.results[0].n);
     return {
-      data: await Promise.all(
-        rows.map((row) => prescription(String(row.id), includeDraft)),
+      data: rows.results.map((row) =>
+        prescriptionDetail(
+          row,
+          grouped.get(String(row.id)) ?? [],
+          Number(row.page_count ?? 200),
+        ),
       ),
       meta: { limit, page, total, hasMore: page * limit < total },
     };
@@ -140,6 +176,19 @@ export function medicalService(db: D1Database, userId: string) {
       data: result.rows.map(medicalRecord),
       meta: { limit, page: p, total: result.total, hasMore: p * limit < result.total },
     };
+  }
+  async function validateCompletion(
+    table: 'test_orders' | 'appointments',
+    documentId: string | null,
+  ) {
+    if (!documentId) return;
+    const doc = await repo.document(documentId);
+    if (table === 'test_orders' && doc.document_type !== 'laboratory_report')
+      throw new AppError(
+        422,
+        'LAB_DOCUMENT_REQUIRED',
+        'Link completed tests to a laboratory report.',
+      );
   }
   async function activeMedication(id: string) {
     const row = await repo.record('medications', id),
@@ -221,8 +270,7 @@ export function medicalService(db: D1Database, userId: string) {
           ...patch.corrections,
         };
       const metadata = { ...rx.original.metadata, ...corrections };
-      const checked = prescriptionExtractionSchema.shape.metadata.parse(metadata);
-      void checked;
+      prescriptionExtractionSchema.shape.metadata.parse(metadata);
       const result = await repo
         .statement(
           "UPDATE prescriptions SET corrections_json=?,revision=revision+1,updated_at=? WHERE id=? AND user_id=? AND state='draft' AND revision=? AND EXISTS (SELECT 1 FROM users WHERE id=? AND deletion_requested_at IS NULL)",
@@ -320,12 +368,16 @@ export function medicalService(db: D1Database, userId: string) {
           'Confirmation is running or the prescription changed. Reload and retry.',
         );
       try {
-        for (const item of selected) {
-          const current = await repo.one(
-            'SELECT revision FROM prescription_items WHERE id=? AND user_id=?',
-            [item.id, userId],
+        if (selected.length) {
+          const revisions = new Map(
+            (
+              await repo.all(
+                'SELECT id,revision FROM prescription_items WHERE prescription_id=? AND user_id=?',
+                [id, userId],
+              )
+            ).map((item) => [item.id, item.revision]),
           );
-          if (Number(current?.revision) !== item.revision)
+          if (selected.some((item) => revisions.get(item.id) !== item.revision))
             throw new AppError(
               409,
               'REVIEW_CONFLICT',
@@ -651,6 +703,7 @@ export function medicalService(db: D1Database, userId: string) {
           'Create a new explicitly prescribed medication record to record new instructions; the historical stopping instruction stays unchanged.',
         );
       const eventId = crypto.randomUUID();
+      const timezone = (await repository(db, userId).profile()).timezone || 'UTC';
       const results = await db.batch([
         repo.statement(
           'INSERT INTO treatment_events (id,user_id,document_id,prescription_id,payload_json,idempotency_key,created_at,updated_at) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM medications WHERE id=? AND user_id=? AND revision=?) AND EXISTS (SELECT 1 FROM users WHERE id=? AND deletion_requested_at IS NULL)',
@@ -663,7 +716,7 @@ export function medicalService(db: D1Database, userId: string) {
               title: patch.status
                 ? 'Medication ' + patch.status + ': ' + data.originalMedicationName
                 : 'Medication details updated: ' + payload.originalMedicationName,
-              date: now.slice(0, 10),
+              date: dateKey(now, timezone),
               notes: patch.reason,
               type: 'medication_change',
             }),
@@ -709,7 +762,12 @@ export function medicalService(db: D1Database, userId: string) {
       return medicalRecord(
         await repo.create(
           'medication_schedules',
-          { ...schedule, timezone: profile.timezone || 'UTC', medicationId: id },
+          {
+            ...schedule,
+            timezone: profile.timezone || 'UTC',
+            medicationId: id,
+            ...(row.revision ? { medicationRevision: row.revision } : {}),
+          },
           key,
           {
             medicationId: id,
@@ -721,15 +779,21 @@ export function medicalService(db: D1Database, userId: string) {
     },
     async schedule(date: string, limit: number, p: number) {
       const day = new Date(date + 'T12:00:00Z').getUTCDay();
+      // Keep immutable schedule history, but edits or reactivation require
+      // another verification. Legacy schedules predate the revision field.
       const rows = await repo.all(
         `SELECT s.*,m.payload_json AS medication_json FROM medication_schedules s JOIN medications m ON m.id=s.medication_id AND m.user_id=s.user_id
         WHERE s.user_id=? AND json_extract(m.payload_json,'$.status')='active'
+        AND coalesce(json_extract(s.payload_json,'$.medicationRevision')=m.revision,
+          m.revision=0 OR s.created_at>m.updated_at)
         AND NOT EXISTS (SELECT 1 FROM medication_schedules newer WHERE newer.medication_id=s.medication_id AND newer.user_id=s.user_id AND (newer.created_at>s.created_at OR (newer.created_at=s.created_at AND newer.rowid>s.rowid)))
         AND EXISTS (SELECT 1 FROM json_each(json_extract(s.payload_json,'$.daysOfWeek')) WHERE value=?)
         AND (json_extract(s.payload_json,'$.startDate') IS NULL OR json_extract(s.payload_json,'$.startDate')<=?)
         AND (json_extract(s.payload_json,'$.endDate') IS NULL OR json_extract(s.payload_json,'$.endDate')>=?)
+        AND (json_extract(m.payload_json,'$.startDate') IS NULL OR json_extract(m.payload_json,'$.startDate')<=?)
+        AND (json_extract(m.payload_json,'$.endDate') IS NULL OR json_extract(m.payload_json,'$.endDate')>=?)
         ORDER BY s.created_at DESC,s.id DESC LIMIT ? OFFSET ?`,
-        [userId, day, date, date, limit + 1, (p - 1) * limit],
+        [userId, day, date, date, date, date, limit + 1, (p - 1) * limit],
       );
       const data = rows.slice(0, limit).map((row) => ({
         ...medicalRecord(row),
@@ -788,7 +852,7 @@ export function medicalService(db: D1Database, userId: string) {
     },
     async saveWork(table: 'test_orders' | 'appointments', input: unknown, key: string) {
       const data = workItemSchema.parse(input);
-      if (data.completedDocumentId) await repo.document(data.completedDocumentId);
+      await validateCompletion(table, data.completedDocumentId);
       return medicalRecord(await repo.create(table, data, key));
     },
     async updateWork(table: 'test_orders' | 'appointments', id: string, input: unknown) {
@@ -796,15 +860,7 @@ export function medicalService(db: D1Database, userId: string) {
         .object({ revision: z.number().int().nonnegative(), data: workItemSchema })
         .strict()
         .parse(input);
-      if (patch.data.completedDocumentId) {
-        const doc = await repo.document(patch.data.completedDocumentId);
-        if (table === 'test_orders' && doc.document_type !== 'laboratory_report')
-          throw new AppError(
-            422,
-            'LAB_DOCUMENT_REQUIRED',
-            'Link completed tests to a laboratory report.',
-          );
-      }
+      await validateCompletion(table, patch.data.completedDocumentId);
       const previous = await repo.record(table, id);
       return medicalRecord(
         await repo.update(

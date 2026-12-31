@@ -11,6 +11,11 @@ import { authenticateRequest } from './middleware/authenticate-request';
 import type { WorkerEnv } from './environment';
 
 const app = new Hono<WorkerEnv>();
+app.use('/api/*', async (c, next) => {
+  await next();
+  c.header('Cache-Control', 'private, no-store, no-transform');
+  c.header('X-Content-Type-Options', 'nosniff');
+});
 app.use('/api/*', limitRequestBody);
 app.use('/api/*', authenticateRequest);
 app.onError(handleError);

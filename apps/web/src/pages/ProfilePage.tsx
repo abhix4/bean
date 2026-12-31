@@ -83,7 +83,12 @@ export function ProfilePage({
           Bean. You can change that permission there.
         </p>
         {!user && <p>You’re exploring the demo. Use synthetic data only.</p>}
-        <button type="button" className="profile-data-action" onClick={exportData}>
+        <button
+          type="button"
+          className="profile-data-action"
+          disabled={loading || !!error}
+          onClick={exportData}
+        >
           <Download size={17} aria-hidden="true" />
           <span className="profile-row-copy">
             <strong>Export my data</strong>

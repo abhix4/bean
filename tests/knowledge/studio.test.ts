@@ -12,7 +12,7 @@ it('enforces admin access, version immutability, reviewed publication, history, 
       (await f.call('overview', { headers: { 'X-Test-User': 'ordinary' } })).status,
     ).toBe(403);
     expect(
-      (await f.call('overview', { headers: { 'X-Test-User': 'ordinary' } })).status,
+      (await f.call('overview', { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status,
     ).toBe(403);
     const unprocessed = await f.service.register(
       new File(['%PDF-unprocessed-fixture'], 'source.pdf', { type: 'application/pdf' }),
@@ -68,6 +68,7 @@ it('enforces admin access, version immutability, reviewed publication, history, 
       authors: ['A. Fixture'],
       attribution: 'Synthetic source attribution',
       license: 'Updated synthetic fixture license',
+      topics: ['updated-topic'],
     };
     expect(
       (
@@ -78,6 +79,20 @@ it('enforces admin access, version immutability, reviewed publication, history, 
         })
       ).status,
     ).toBe(200);
+    const links = await f.db.prepare('SELECT topic_id FROM knowledge_chunk_topics').all();
+    expect(links.results).toEqual([
+      { topic_id: 'updated-topic' },
+      { topic_id: 'updated-topic' },
+    ]);
+    const chunks = await f.service.chunks(id, 2, 0);
+    const focused = await f.call(
+      'documents/' + id + '/chunks?limit=1&focus=' + chunks[1].id,
+    );
+    expect(await focused.json()).toMatchObject({
+      offset: 1,
+      data: [{ id: chunks[1].id }],
+    });
+    expect((await f.call('documents/' + id + '/chunks?focus=invalid')).status).toBe(400);
     expect(JSON.parse((await f.service.version(id)).metadata_json)).toMatchObject({
       authors: edited.authors,
       attribution: edited.attribution,
@@ -124,11 +139,22 @@ it('enforces admin access, version immutability, reviewed publication, history, 
         .status,
     ).toBe(409);
     expect((await f.call('documents/' + id + '/retire', post({}))).status).toBe(200);
+    await f.db
+      .prepare(
+        "UPDATE knowledge_chunks SET status='retired_vector_removed' WHERE kind='child'",
+      )
+      .run();
+    expect((await f.call('documents/' + id + '/retire', post({}))).status).toBe(200);
     expect(
       (await f.call('documents/' + id + '/lifecycle', post({ state: 'archived' })))
         .status,
     ).toBe(200);
     expect((await f.service.version(id)).state).toBe('archived');
+    expect(
+      await f.db
+        .prepare("SELECT status FROM knowledge_chunks WHERE kind='child'")
+        .first(),
+    ).toMatchObject({ status: 'retired_vector_removed' });
     const history = (await (await f.call('documents/' + id + '/history')).json()) as {
       audit: unknown[];
     };

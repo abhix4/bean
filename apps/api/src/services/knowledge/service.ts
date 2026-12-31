@@ -5,6 +5,7 @@ import { sha256 } from '../../../../../packages/knowledge/src/hash';
 import {
   registrationSchema,
   initialTopics,
+  type CitationSource,
   type KnowledgeChunk,
   type KnowledgeSearchResult,
   type Registration,
@@ -59,7 +60,7 @@ export function knowledgeService(deps: KnowledgeStorage) {
     const now = new Date().toISOString();
     const originalKey = bytes
       ? `knowledge/originals/${documentId}/${id}/source.pdf`
-      : `knowledge/originals/${checksum}/manifest.json`;
+      : `knowledge/originals/${documentId}/${id}/manifest.json`;
     if (bytes)
       await operation(
         'KNOWLEDGE_SOURCE_STORAGE_FAILED',
@@ -107,13 +108,11 @@ export function knowledgeService(deps: KnowledgeStorage) {
               now,
               now,
             ),
-          ...[...new Set([...initialTopics, ...metadata.topics])].map((t) =>
-            db
-              .prepare(
-                'INSERT INTO knowledge_topics (id,name) VALUES (?,?) ON CONFLICT(id) DO NOTHING',
-              )
-              .bind(t, t.replaceAll('-', ' ')),
-          ),
+          db
+            .prepare(
+              "INSERT OR IGNORE INTO knowledge_topics(id,name) SELECT value,replace(value,'-',' ') FROM json_each(?)",
+            )
+            .bind(JSON.stringify([...initialTopics, ...metadata.topics])),
         ]),
     );
     return { version: await version(id), duplicate: false };
@@ -187,34 +186,57 @@ export function knowledgeService(deps: KnowledgeStorage) {
           'REVIEW_NOT_READY',
           'Verify indexing and review the source before publication.',
         );
-      const now = new Date().toISOString();
-      await db.batch([
+      // Use the review ID as a transaction-local guard. If another administrator
+      // changed the version, none of the replacement or activation updates run.
+      const now = new Date().toISOString(),
+        reviewId = crypto.randomUUID();
+      const approved = 'EXISTS(SELECT 1 FROM knowledge_reviews WHERE id=?)';
+      const [review] = await db.batch([
         db
           .prepare(
-            "UPDATE knowledge_chunks SET status='retired',updated_at=? WHERE document_version_id IN (SELECT id FROM knowledge_document_versions WHERE document_id=? AND state='ready') AND EXISTS(SELECT 1 FROM knowledge_document_versions WHERE id=? AND state='review_required')",
+            `INSERT INTO knowledge_reviews (id,document_version_id,reviewer_id,decision,notes,extraction_hash,created_at)
+          SELECT ?,id,?,'approved',?,extraction_hash,? FROM knowledge_document_versions
+          WHERE id=? AND state='review_required' AND extraction_hash=? AND embedding_model=? AND metadata_json=?`,
           )
-          .bind(now, v.document_id, id),
+          .bind(
+            reviewId,
+            reviewerId,
+            notes,
+            now,
+            id,
+            v.extraction_hash,
+            embeddings.identity,
+            v.metadata_json,
+          ),
         db
           .prepare(
-            "UPDATE knowledge_document_versions SET state='retired',updated_at=? WHERE document_id=? AND state='ready' AND EXISTS(SELECT 1 FROM knowledge_document_versions WHERE id=? AND state='review_required')",
+            `UPDATE knowledge_chunks SET status='retired',updated_at=?
+            WHERE document_version_id IN (SELECT id FROM knowledge_document_versions WHERE document_id=? AND state='ready')
+            AND ${approved}`,
           )
-          .bind(now, v.document_id, id),
+          .bind(now, v.document_id, reviewId),
         db
           .prepare(
-            "UPDATE knowledge_document_versions SET state='ready',updated_at=? WHERE id=? AND state='review_required'",
+            `UPDATE knowledge_document_versions SET state='retired',updated_at=? WHERE document_id=? AND state='ready' AND ${approved}`,
           )
-          .bind(now, id),
+          .bind(now, v.document_id, reviewId),
         db
           .prepare(
-            "UPDATE knowledge_chunks SET status='active',updated_at=? WHERE document_version_id=? AND EXISTS(SELECT 1 FROM knowledge_document_versions WHERE id=? AND state='ready')",
+            `UPDATE knowledge_document_versions SET state='ready',updated_at=? WHERE id=? AND ${approved}`,
           )
-          .bind(now, id, id),
+          .bind(now, id, reviewId),
         db
           .prepare(
-            "INSERT INTO knowledge_reviews (id,document_version_id,reviewer_id,decision,notes,extraction_hash,created_at) VALUES (?,?,?,'approved',?,?,?)",
+            `UPDATE knowledge_chunks SET status='active',updated_at=? WHERE document_version_id=? AND ${approved}`,
           )
-          .bind(crypto.randomUUID(), id, reviewerId, notes, v.extraction_hash, now),
+          .bind(now, id, reviewId),
       ]);
+      if (!review.meta.changes)
+        throw new AppError(
+          409,
+          'REVIEW_NOT_READY',
+          'This version changed during review. Reload before approving.',
+        );
       return version(id);
     },
     async retire(id: string) {
@@ -227,25 +249,57 @@ export function knowledgeService(deps: KnowledgeStorage) {
           'INGESTION_IN_PROGRESS',
           'Wait for the current ingestion to finish before retiring this version.',
         );
+      if (v.state === 'retired') return v;
       const now = new Date().toISOString();
-      await db.batch([
+      const [retired] = await db.batch([
         db
           .prepare(
-            "UPDATE knowledge_sync_sessions SET state='cancelled',updated_at=? WHERE version_id=? AND state='active'",
+            "UPDATE knowledge_document_versions SET state='retired',updated_at=? WHERE id=? AND state=?",
           )
-          .bind(now, id),
+          .bind(now, id, v.state),
         db
           .prepare(
-            "UPDATE knowledge_document_versions SET state='retired',updated_at=? WHERE id=?",
+            "UPDATE knowledge_chunks SET status='retired',updated_at=? WHERE document_version_id=? AND status!='retired_vector_removed' AND EXISTS(SELECT 1 FROM knowledge_document_versions WHERE id=? AND state='retired')",
           )
-          .bind(now, id),
-        db
-          .prepare(
-            "UPDATE knowledge_chunks SET status='retired',updated_at=? WHERE document_version_id=?",
-          )
-          .bind(now, id),
+          .bind(now, id, id),
       ]);
+      if (!retired.meta.changes)
+        throw new AppError(
+          409,
+          'VERSION_CHANGED',
+          'This version changed. Reload before retiring.',
+        );
       return version(id);
+    },
+    // Recheck every citation in the passage against a single database snapshot.
+    async eligible(
+      sources: Pick<
+        CitationSource,
+        'chunkId' | 'documentId' | 'documentVersionId' | 'version'
+      >[],
+    ) {
+      if (!sources.length) return false;
+      const keys = sources.map((s) => [
+        s.chunkId,
+        s.documentVersionId,
+        s.documentId,
+        s.version,
+      ]);
+      const row = await db
+        .prepare(
+          `
+        SELECT COUNT(*) AS n FROM json_each(?) s
+        JOIN knowledge_chunks c ON c.id=json_extract(s.value,'$[0]')
+        JOIN knowledge_document_versions v ON v.id=c.document_version_id
+        WHERE c.document_version_id=json_extract(s.value,'$[1]')
+          AND v.document_id=json_extract(s.value,'$[2]') AND v.version=json_extract(s.value,'$[3]')
+          AND c.status='active' AND v.state='ready' AND v.embedding_model=?
+          AND EXISTS(SELECT 1 FROM knowledge_reviews r WHERE r.document_version_id=v.id
+            AND r.decision='approved' AND r.extraction_hash=v.extraction_hash)`,
+        )
+        .bind(JSON.stringify(keys), embeddings.identity)
+        .first<{ n: number }>();
+      return row?.n === sources.length;
     },
     async search(
       query: string,

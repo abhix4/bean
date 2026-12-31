@@ -8,8 +8,9 @@ function retryDelayMs(error: APICallError, attempt: number) {
   const key = Object.keys(headers).find((name) => name.toLowerCase() === 'retry-after');
   const raw = key ? headers[key] : undefined;
   if (raw) {
-    const seconds = Number(raw.match(/\d+(?:\.\d+)?/)?.[0]);
-    if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+    if (/^\d+(?:\.\d+)?$/.test(raw.trim())) return Number(raw) * 1000;
+    const date = Date.parse(raw);
+    if (Number.isFinite(date)) return Math.max(0, date - Date.now());
   }
   return Math.min(5000 * 2 ** attempt, MAX_RETRY_WAIT_MS);
 }
@@ -37,6 +38,7 @@ export async function withRateLimitRetry<T>(
   signal: AbortSignal,
 ): Promise<T> {
   for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted();
     try {
       return await operation();
     } catch (error) {

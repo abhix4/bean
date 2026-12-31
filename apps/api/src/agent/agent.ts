@@ -26,10 +26,9 @@ import { plainLanguageInstructions, prompt } from './prompt';
 import { providerError } from './errors';
 import type { AgentStatus } from '../../../../packages/shared/src/agent';
 const controllers = new Map<string, AbortController>();
-export function stopAgent(userId: string, requestId: string) {
-  const key = userId + ':' + requestId;
-  controllers.get(key)?.abort();
-  controllers.delete(key);
+export function stopAgent(leaseId: string) {
+  controllers.get(leaseId)?.abort();
+  controllers.delete(leaseId);
 }
 export { replayMessage } from './replay';
 
@@ -48,8 +47,7 @@ export async function runAgent(input: {
 }) {
   const { store, request } = input;
   const controller = new AbortController();
-  const key = input.userId + ':' + request.id;
-  controllers.set(key, controller);
+  controllers.set(request.leaseId, controller);
   const signal = AbortSignal.any([
     controller.signal,
     AbortSignal.timeout(input.timeoutMs),
@@ -302,7 +300,7 @@ export async function runAgent(input: {
       try {
         await store.save(request.id, request.leaseId, latest, status);
       } finally {
-        if (controllers.get(key) === controller) controllers.delete(key);
+        controllers.delete(request.leaseId);
       }
     }
   })();

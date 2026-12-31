@@ -28,7 +28,15 @@ for (const kind of kinds) {
     c.json(await service(c).forKind(kind).page(c.req.query())),
   );
   healthRoutes.post('/' + kind, async (c) => {
-    const key = z.string().min(1).max(200).parse(c.req.header('Idempotency-Key'));
+    const key = z
+      .string()
+      .min(1)
+      .max(200)
+      .refine(
+        (value) => !/^(agent|report-import):/.test(value),
+        'Reserved idempotency key.',
+      )
+      .parse(c.req.header('Idempotency-Key'));
     const row = await service(c)
       .forKind(kind)
       .create(await c.req.json(), key);
@@ -68,12 +76,16 @@ for (const period of ['daily', 'weekly'] as const)
   });
 healthRoutes.get('/blood-pressure/analytics/summary', async (c) => {
   const q = historyQuery.parse(c.req.query());
+  if (q.marker || q.unit !== undefined)
+    throw new AppError(
+      400,
+      'INVALID_FILTER',
+      'Biomarker and unit filters apply to labs only',
+    );
   const s = service(c).bloodPressure;
+  const [latest, average] = await Promise.all([s.latest(q), s.average(q)]);
   return c.json({
-    data: {
-      latest: await s.latest(q),
-      average: await s.average({ ...q, limit: undefined }),
-    },
+    data: { latest: latest ? publicRecord(latest) : null, average },
   });
 });
 healthRoutes.get('/labs/analytics/history', async (c) => {

@@ -1,6 +1,5 @@
 import { tool, type ToolSet } from 'ai';
 import { z } from 'zod';
-import type { CitationSource } from '../../../../packages/knowledge/src/types';
 import {
   evidenceResultSchema,
   type AgentToolResult,
@@ -10,12 +9,7 @@ import type { AgentContext } from './context';
 
 export type AgentKnowledge = {
   search: KnowledgeService['searchReport'];
-  eligible: (
-    source: Pick<
-      CitationSource,
-      'chunkId' | 'documentId' | 'documentVersionId' | 'version'
-    >,
-  ) => Promise<boolean>;
+  eligible: KnowledgeService['eligible'];
 };
 /** Retrieve published evidence under the same per-turn budget for chat and tool calls. */
 export async function retrieveMedicalEvidence(ctx: AgentContext, topic: string) {
@@ -55,12 +49,7 @@ export async function retrieveMedicalEvidence(ctx: AgentContext, topic: string) 
         ...(r.contextSource ? [r.contextSource] : []),
         ...(r.independentSources ?? []),
       ];
-      if (
-        !(await Promise.all(sources.map((s) => ctx.knowledge!.eligible(s)))).every(
-          Boolean,
-        )
-      )
-        continue;
+      if (!(await ctx.knowledge.eligible(sources))) continue;
       passages.push({
         citationId: `K${passages.length + 1}`,
         content: r.content,

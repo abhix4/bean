@@ -1,3 +1,8 @@
+import {
+  extractionInput,
+  requireAllowedData,
+  untilAborted,
+} from '../reports/extraction-input';
 import { hasModelCredentials } from '../../agent/provider';
 import {
   extractionFailure,
@@ -9,11 +14,7 @@ import {
 import { medicalRepository, type SqlRow } from '../../repositories/medical.repository';
 import { reportsRepository } from '../../repositories/reports.repository';
 import { reportService } from '../reports/report.service';
-import {
-  reportConfig,
-  validateReportFile,
-  type ReportEnvironment,
-} from '../reports/storage.service';
+import { reportConfig, type ReportEnvironment } from '../reports/storage.service';
 import {
   createDocumentProcessor,
   CLASSIFICATION_VERSION,
@@ -72,14 +73,11 @@ export function documentService(
         'Consent is required before sending a medical document to the selected AI provider.',
       );
     const doc = await repo.document(id),
-      report = await reports.get(id);
+      report = await reports.recover(id);
     await repo.assertActive();
-    if (report.dataClass !== 'synthetic' && !config.realDataEnabled)
-      throw new AppError(
-        403,
-        'SYNTHETIC_ONLY',
-        'This prototype accepts synthetic documents only.',
-      );
+    requireAllowedData(report.dataClass, env);
+    if (report.status === 'processing')
+      throw new AppError(409, 'EXTRACTION_CONFLICT', 'Extraction is already running.');
     if (!override && !hasModelCredentials(env))
       throw new AppError(
         503,
@@ -99,11 +97,13 @@ export function documentService(
         'DOCUMENT_TYPE_REQUIRED',
         'Select or confirm Prescription as the document type before extracting.',
       );
-    const confirmed = await repo.one(
-      "SELECT id FROM prescriptions WHERE document_id=? AND user_id=? AND state='confirmed'",
-      [id, userId],
-    );
-    if (confirmed && kind === 'prescription')
+    const confirmed =
+      kind === 'prescription' &&
+      (await repo.one(
+        "SELECT id FROM prescriptions WHERE document_id=? AND user_id=? AND state='confirmed'",
+        [id, userId],
+      ));
+    if (confirmed)
       throw new AppError(
         409,
         'PRESCRIPTION_LOCKED',
@@ -119,9 +119,9 @@ export function documentService(
       version,
       config.extractionsPerMinute,
       kind,
+      report,
     );
-    const previousReportStatus = report.status as
-      'uploaded' | 'failed' | 'review_required' | 'completed';
+    const previousReportStatus = report.status;
     if (env.DOCUMENT_JOBS && !password) {
       try {
         await env.DOCUMENT_JOBS.send({
@@ -134,11 +134,6 @@ export function documentService(
           token,
           previousReportStatus,
         });
-        return {
-          document: await get(id),
-          extractionId: null,
-          prescriptionId: null,
-        };
       } catch (error) {
         const failure = new AppError(
           503,
@@ -149,6 +144,7 @@ export function documentService(
         await reports.failExtraction(id, token, failure.code);
         throw failure;
       }
+      return { document: await get(id), extractionId: null, prescriptionId: null };
     }
     return executeProcess(
       id,
@@ -184,28 +180,13 @@ export function documentService(
           'This extraction no longer owns its processing lease.',
         );
       const report = previousReport ?? (await reports.get(id));
-      const { object } = await storage.file(id);
-      const bytes = new Uint8Array(await object.arrayBuffer());
-      stage = 'validate_file';
-      const checked = await validateReportFile(bytes, report.mimeType, env, {
-        password,
-        prepareForExtraction: true,
+      const input = await extractionInput(report, env, abort, password, () => {
+        stage = 'validate_file';
       });
-      if (checked.fileHash !== report.fileHash)
-        throw new AppError(
-          422,
-          'FILE_CHANGED',
-          'The stored file differs from the upload.',
-        );
-      const input = {
-        bytes: checked.processingBytes ?? bytes,
-        mimeType: report.mimeType,
-        pageCount: report.pageCount,
-        signal: abort,
-      };
       const job = (async () => {
         stage = 'inspect';
         const inspection = await processor.inspect(input);
+        abort.throwIfAborted();
         stage = 'model';
         const extracted =
           kind === 'classification'
@@ -221,19 +202,7 @@ export function documentService(
             : prescriptionExtractionSchema.parse(extracted);
         return { inspection, result };
       })();
-      let listener: (() => void) | undefined;
-      const interrupted = new Promise<never>((_, reject) => {
-        listener = () => reject(new Error('ABORTED'));
-        if (abort.aborted) listener();
-        else abort.addEventListener('abort', listener, { once: true });
-      });
-      let output: Awaited<typeof job>;
-      try {
-        output = await Promise.race([job, interrupted]);
-      } finally {
-        if (listener) abort.removeEventListener('abort', listener);
-      }
-      if (abort.aborted) throw new Error('ABORTED');
+      const output = await untilAborted(job, abort);
       const { inspection, result } = output,
         extractionId = crypto.randomUUID(),
         now = new Date().toISOString();
@@ -364,12 +333,8 @@ export function documentService(
   async function get(id: string) {
     await reports.recover(id);
     const row = await repo.document(id);
-    const rx = await repo.one(
-      'SELECT id FROM prescriptions WHERE document_id=? AND user_id=? ORDER BY created_at DESC LIMIT 1',
-      [id, userId],
-    );
     return {
-      ...documentDto({ ...row, prescription_id: rx?.id ?? null }),
+      ...documentDto(row),
       processingProvider: config.providerLabel,
     };
   }
@@ -380,16 +345,7 @@ export function documentService(
       type: DocumentType,
       password?: string,
     ) {
-      const uploaded = await storage.upload(file, dataClass, password);
-      if (!uploaded.duplicate) {
-        const now = new Date().toISOString();
-        await repo
-          .statement(
-            `INSERT INTO medical_documents (id,user_id,document_type,type_confirmed,created_at,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET document_type=excluded.document_type,type_confirmed=excluded.type_confirmed WHERE medical_documents.revision=0`,
-            [uploaded.report.id, userId, type, type === 'unknown' ? 0 : 1, now, now],
-          )
-          .run();
-      }
+      const uploaded = await storage.upload(file, dataClass, password, type);
       return { document: await get(uploaded.report.id), duplicate: uploaded.duplicate };
     },
     async list(limit: number, page: number) {

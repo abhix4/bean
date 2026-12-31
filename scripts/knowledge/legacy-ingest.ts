@@ -1,3 +1,4 @@
+import { knowledgeEndpoint } from './endpoint.ts';
 // Node 22.13+: node --experimental-strip-types scripts/ingest-document.ts ...
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
@@ -16,19 +17,19 @@ if (!values.file || !values.metadata || !process.env.PARSER_TOKEN)
   throw new Error(
     'Use --file PDF --metadata metadata.json; set PARSER_TOKEN and optionally BEAN_AUTH_TOKEN.',
   );
-const api = new URL(values.api!),
-  parser = new URL(values.parser!);
-for (const url of [api, parser])
-  if (url.protocol !== 'https:' && !['127.0.0.1', 'localhost'].includes(url.hostname))
-    throw new Error('Use HTTPS except on loopback.');
+const api = knowledgeEndpoint(values.api!),
+  parser = knowledgeEndpoint(values.parser!);
 const auth: Record<string, string> = process.env.BEAN_AUTH_TOKEN
   ? { Authorization: `Bearer ${process.env.BEAN_AUTH_TOKEN}` }
   : {};
 const parserAuth = { Authorization: `Bearer ${process.env.PARSER_TOKEN}` };
 async function request(url: URL, init: RequestInit = {}) {
-  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(180000) });
-  if (!response.ok)
-    throw new Error(`Request failed: ${response.status} ${await response.text()}`);
+  const response = await fetch(url, {
+    ...init,
+    redirect: 'error',
+    signal: AbortSignal.timeout(180000),
+  });
+  if (!response.ok) throw new Error(`Request failed: ${response.status}`);
   return response.json();
 }
 const bytes = await readFile(values.file);
@@ -42,6 +43,7 @@ const registered = await request(new URL('/api/admin/knowledge/documents', api),
   body: form,
 });
 const id = registered.version.id;
+if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('INVALID_VERSION_ID');
 console.log(
   JSON.stringify({
     versionId: id,
@@ -56,6 +58,7 @@ const job = await request(new URL('/extract', parser), {
   headers: { ...parserAuth, 'Content-Type': 'application/pdf' },
   body: bytes,
 });
+if (!/^[a-f0-9]{64}$/.test(job.jobId)) throw new Error('INVALID_JOB_ID');
 let status = job;
 const deadline = Date.now() + 330000;
 while (status.state !== 'complete') {

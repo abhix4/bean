@@ -146,7 +146,9 @@ export function createKnowledgeRoutes() {
       'SELECT * FROM knowledge_admin_audit ORDER BY created_at DESC LIMIT 30',
       'SELECT COUNT(*) AS count FROM knowledge_dev_vectors',
     ];
-    const results = await Promise.all(queries.map((sql) => db.prepare(sql).all()));
+    const results = await db.batch<Record<string, unknown>>(
+      queries.map((sql) => db.prepare(sql)),
+    );
     return c.json({
       states: results[0].results,
       chunks: results[1].results,
@@ -169,7 +171,13 @@ export function createKnowledgeRoutes() {
   });
   routes.get('/admin/knowledge/documents/:id/pdf', async (c) => {
     const v = await service(c.env).version(idSchema.parse(c.req.param('id')));
-    const object = await c.env.KNOWLEDGE_BUCKET!.get(v.original_key as string);
+    if (!v.original_key.endsWith('.pdf'))
+      throw new AppError(
+        409,
+        'MULTIPART_SOURCE',
+        'This source was synchronized in parts. Review the original PDF in the local ingestion directory.',
+      );
+    const object = await c.env.KNOWLEDGE_BUCKET!.get(v.original_key);
     if (!object) throw new AppError(404, 'PDF_NOT_FOUND', 'Original PDF unavailable.');
     c.header('Content-Type', 'application/pdf');
     c.header('Content-Disposition', 'inline; filename="source.pdf"');
@@ -314,13 +322,15 @@ export function createKnowledgeRoutes() {
     const page = paging.parse(c.req.query());
     const focus = c.req.query('focus');
     if (focus) {
-      const row = await knowledgeAdapters(c.env)
+      const found = await knowledgeAdapters(c.env)
         .db.prepare(
-          'SELECT row_number() OVER (ORDER BY page_start,kind,id) AS position,id FROM knowledge_chunks WHERE document_version_id=?',
+          `SELECT position FROM (
+            SELECT row_number() OVER (ORDER BY page_start,kind,id) AS position,id
+            FROM knowledge_chunks WHERE document_version_id=?
+          ) WHERE id=?`,
         )
-        .bind(idSchema.parse(c.req.param('id')))
-        .all<{ position: number; id: string }>();
-      const found = row.results.find((r) => r.id === idSchema.parse(focus));
+        .bind(idSchema.parse(c.req.param('id')), idSchema.parse(focus))
+        .first<{ position: number }>();
       if (!found)
         throw new AppError(404, 'CHUNK_NOT_FOUND', 'Chunk not found in this version.');
       page.offset = Math.floor((found.position - 1) / page.limit) * page.limit;

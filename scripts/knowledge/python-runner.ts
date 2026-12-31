@@ -28,11 +28,12 @@ export async function pythonRunner(
     // Suppress library output: it may contain source text or local paths. Store safe codes only.
     child.stderr?.resume();
     let reason = '';
+    let escalation: ReturnType<typeof setTimeout> | undefined;
     const stop = (code: string) => {
       if (!reason) {
         reason = code;
         child.kill('SIGTERM');
-        setTimeout(() => child.kill('SIGKILL'), 1500).unref();
+        escalation = setTimeout(() => child.kill('SIGKILL'), 1500).unref();
       }
     };
     const timeout = setTimeout(() => stop('EXTRACTION_TIMEOUT'), config.timeoutMs);
@@ -52,14 +53,16 @@ export async function pythonRunner(
       }
     }, 200);
     child.on('error', () => {
+      clearTimeout(escalation);
       clearTimeout(timeout);
       clearInterval(poll);
       reject(new Error('PYTHON_UNAVAILABLE'));
     });
     child.on('exit', (code) => {
+      clearTimeout(escalation);
       clearTimeout(timeout);
       clearInterval(poll);
-      if (!code && !reason) resolvePromise();
+      if (code === 0 && !reason) resolvePromise();
       else reject(new Error(reason || 'PARSER_FAILED_CHECK_MODELS_AND_PDF'));
     });
   });

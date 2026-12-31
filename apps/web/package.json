@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
+    "dev": "vite --host 127.0.0.1",
     "dev:medical": "BEAN_API_ORIGIN=http://127.0.0.1:8787 vite --host 127.0.0.1",
     "build": "vite build"
   },

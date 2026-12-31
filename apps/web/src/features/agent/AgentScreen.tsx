@@ -1,8 +1,8 @@
 import { BeanMascot } from '../../ui/BeanMascot';
 import { useState, useEffect, useRef } from 'react';
 import { ArrowLeft, MessageCircle, Trash2, PanelLeft, SquarePen, X } from 'lucide-react';
-import { conversationStorageKey } from '../../auth/firebase';
-import { json } from './client';
+import { readConversation, rememberConversation } from '../../auth/storage';
+import { data as json } from '../../api';
 import { Conversation } from './Conversation';
 
 type Thread = { id: string; title: string };
@@ -16,9 +16,7 @@ export function AgentScreen({
   onRecordsChanged: () => void;
   timezone: string;
 }) {
-  const [conversation, setConversation] = useState(
-    () => localStorage.getItem(conversationStorageKey()) || crypto.randomUUID(),
-  );
+  const [conversation, setConversation] = useState(readConversation);
   const [threads, setThreads] = useState<Thread[]>([]),
     [running, setRunning] = useState(false),
     [error, setError] = useState(''),
@@ -36,19 +34,28 @@ export function AgentScreen({
     setConfirmDelete(false);
     historyButton.current?.focus();
   };
+  const pendingThreads = useRef<AbortController | null>(null);
   const loadThreads = () => {
-    return json<Thread[]>('conversations')
+    pendingThreads.current?.abort();
+    const controller = new AbortController();
+    pendingThreads.current = controller;
+    const { signal } = controller;
+    return json<Thread[]>('conversations', { signal })
       .then((list) => {
+        if (signal.aborted) return;
         setThreads(list);
         setError('');
       })
-      .catch((e) => setError((e as Error).message));
+      .catch((e) => {
+        if (!signal.aborted) setError((e as Error).message);
+      });
   };
   useEffect(() => {
-    loadThreads();
+    void loadThreads();
+    return () => pendingThreads.current?.abort();
   }, []);
   useEffect(() => {
-    localStorage.setItem(conversationStorageKey(), conversation);
+    rememberConversation(conversation);
   }, [conversation]);
   return (
     <div className="kidney-chat-screen">

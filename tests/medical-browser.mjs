@@ -1,6 +1,6 @@
 import { choosePicker } from './search-picker-browser.mjs';
 import assert from 'node:assert/strict';
-import { chromium } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
 const origin = process.env.BEAN_WEB_URL || 'http://localhost:5177';
 const browser = await chromium.launch({
   headless: true,
@@ -15,15 +15,37 @@ const errors = [];
 page.on('pageerror', (error) => errors.push(error.message));
 async function records(view) {
   await page.locator('nav').getByRole('link', { name: 'Records', exact: true }).click();
-  if (['Prescriptions', 'Tests & visits', 'Timeline', 'Reports'].includes(view))
-    await page.getByText('More records', { exact: true }).click();
-  await page.getByRole('button', { name: view, exact: true }).click();
+  if (view === 'Medications') {
+    await page
+      .locator('nav')
+      .getByRole('link', { name: 'Medicines', exact: true })
+      .click();
+    await page.getByRole('heading', { name: 'Medicines', exact: true }).waitFor();
+    return;
+  }
+  await page.getByRole('tab', { name: 'Documents' }).click();
+  await page.getByRole('searchbox', { name: 'Search documents' }).waitFor();
+  if (view === 'Documents') return;
+  await page.getByText('More records', { exact: true }).click();
+  await page
+    .locator('details')
+    .filter({ hasText: 'More records' })
+    .getByRole('button', { name: view, exact: true })
+    .click();
+  await page
+    .getByRole('heading', {
+      name: view === 'Timeline' ? 'Health history' : view,
+      exact: true,
+    })
+    .waitFor();
 }
 try {
   await page.goto(origin);
   await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
   await records('Documents');
-  assert.equal(await page.locator('.bean-records-tabs > button').count(), 2);
+  await expect(
+    page.getByRole('tablist', { name: 'Record view' }).getByRole('tab'),
+  ).toHaveText(['Analytics', 'History', 'Documents']);
   await page.getByText('Add document', { exact: true }).click();
   await page
     .getByLabel('Choose medical document')
@@ -72,9 +94,12 @@ try {
     path: '/tmp/bean-v12-prescription-review.png',
     fullPage: true,
   });
+  await page.getByRole('button', { name: 'Back to records', exact: true }).click();
   await page.locator('nav').getByRole('link', { name: 'Medicines', exact: true }).click();
   const medication = page.getByTestId('medication-card');
-  await medication.getByRole('heading', { name: 'ExampleMed A', exact: true }).waitFor();
+  await medication
+    .getByRole('heading', { name: 'ExampleMed A 5 mg', exact: true })
+    .waitFor();
   assert.equal(await medication.count(), 1);
   await page.screenshot({ path: '/tmp/bean-simple-medications.png', fullPage: true });
   await medication.getByText('More options', { exact: true }).click();
@@ -94,7 +119,6 @@ try {
   const scheduleBody = await scheduleResponse.json();
   assert.deepEqual(scheduleBody.data[0].data.times, ['08:30']);
   assert.deepEqual(scheduleBody.data[0].data.daysOfWeek, [1, 2, 3, 4, 5, 6]);
-  await medication.getByText('More options', { exact: true }).click();
   await medication.getByText('Log a dose', { exact: true }).click();
   await medication.getByText('Notes or side effects (optional)', { exact: true }).click();
   await medication
@@ -102,9 +126,19 @@ try {
     .fill('Synthetic patient report: mild nausea');
   await medication.getByRole('button', { name: 'Save dose log', exact: true }).click();
   await medication.getByText('Dose log saved.', { exact: true }).waitFor();
-  await medication.getByText('More options', { exact: true }).click();
+  await expect(
+    medication.getByLabel('Patient-reported side effects', { exact: true }),
+  ).toHaveValue('');
+  const doseLogs = await (await page.request.get(origin + '/api/medication-logs')).json();
+  assert.equal(
+    doseLogs.data[0].data.sideEffects,
+    'Synthetic patient report: mild nausea',
+  );
   await medication.getByText('Update medication status', { exact: true }).click();
-  await medication.getByLabel('Confirmed status', { exact: true }).selectOption('ended');
+  await choosePicker(
+    medication.getByRole('button', { name: 'Confirmed status', exact: true }),
+    'ended',
+  );
   await medication
     .getByLabel('Documented reason', { exact: true })
     .fill('Synthetic explicit treatment end');
@@ -114,12 +148,8 @@ try {
   await medication
     .getByRole('button', { name: 'Confirm status change', exact: true })
     .click();
-  await page
-    .getByText(
-      'No medication records in this view. Import reviewed prescriptions or add a medication manually.',
-      { exact: true },
-    )
-    .waitFor();
+  await page.getByText('No current medicines yet', { exact: true }).waitFor();
+  await page.getByRole('tab', { name: 'History' }).click();
   await choosePicker(
     page.getByRole('button', { name: 'Medication view', exact: true }),
     '',

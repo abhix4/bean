@@ -165,33 +165,30 @@ export function HomeScreen({
         }))
       : [{ marker: defaultLab?.marker, reading: defaultLab }];
   const knownOutput = urine.filter((r) => r.volumeMl != null);
+  // Each history is newest-first, so later rows cannot enter the top four.
   const recent = kinds
-    .flatMap((kind) => rows[kind].map((row) => ({ ...row, kind })))
+    .flatMap((kind) => rows[kind].slice(0, 4).map((row) => ({ ...row, kind })))
     .sort((a, b) => b.measuredAt.localeCompare(a.measuredAt))
     .slice(0, 4);
   const [schedule, setSchedule] = useState<Schedule[]>([]),
     [scheduleState, setScheduleState] = useState('loading');
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     setScheduleState('loading');
-    if (loading)
-      return () => {
-        active = false;
-      };
-    void request<{ data: Schedule[] }>('medication-schedules?date=' + today)
+    void request<{ data: Schedule[] }>('medication-schedules?limit=2&date=' + today, {
+      signal: controller.signal,
+    })
       .then((result) => {
-        if (active) {
+        if (!controller.signal.aborted) {
           setSchedule(result.data);
           setScheduleState('ready');
         }
       })
       .catch(() => {
-        if (active) setScheduleState('error');
+        if (!controller.signal.aborted) setScheduleState('error');
       });
-    return () => {
-      active = false;
-    };
-  }, [today, loading]);
+    return () => controller.abort();
+  }, [today]);
   const clock = (date: string) =>
     new Date(date).toLocaleTimeString([], {
       hour: 'numeric',

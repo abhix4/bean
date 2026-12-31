@@ -9,3 +9,17 @@ export class AppError extends Error {
   }
 }
 export const notFound = () => new AppError(404, 'NOT_FOUND', 'Record not found');
+
+/** Return only trusted fields for structured logs. Error messages, causes and
+ * stack text can contain request bodies, SQL parameters or provider keys. */
+export function diagnostic(error: unknown) {
+  const type =
+    error instanceof TypeError
+      ? 'TypeError'
+      : error instanceof RangeError
+        ? 'RangeError'
+        : error instanceof ReferenceError
+          ? 'ReferenceError'
+          : 'Error';
+  return { type };
+}

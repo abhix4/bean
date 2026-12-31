@@ -131,12 +131,16 @@ try {
     : [
         'tests/navigation-browser.mjs',
         'tests/page-loader-browser.mjs',
+        'tests/recovery-browser.mjs',
         'tests/browser.mjs',
         'tests/daily-chart-browser.mjs',
         'tests/agent-browser.mjs',
         'tests/reports-browser.mjs',
         'tests/medical-browser.mjs',
         'tests/medication-chat-browser.mjs',
+        'tests/medicine-analytics-browser.mjs',
+        'tests/document-review-browser.mjs',
+        'tests/stitch-ui-browser.mjs',
       ]) {
     const output = await launch('node', [test], { BEAN_WEB_URL: origin }).finished;
     console.log(output.trim());

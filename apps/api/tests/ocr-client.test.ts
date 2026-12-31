@@ -254,3 +254,54 @@ it('waits for a provider rate-limit window and retries the same extraction batch
   expect(modelCalls).toBe(2);
   expect(extracted.items[0].numericValue).toBe(1.4);
 });
+
+it('restricts credentialed OCR requests to secure or loopback destinations without redirects', async () => {
+  const request = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async () => Response.json({ data }));
+  for (const url of [
+    'http://internal.example',
+    'https://user@internal.example',
+    'file:///ocr',
+  ]) {
+    await expect(
+      readDocument({ ...env, OCR_SERVICE_URL: url }, input),
+    ).rejects.toMatchObject({ code: 'OCR_UNAVAILABLE' });
+  }
+  expect(request).not.toHaveBeenCalled();
+  await readDocument(env, input);
+  expect(request).toHaveBeenCalledWith(
+    'http://localhost:8790/ocr',
+    expect.objectContaining({ redirect: 'error' }),
+  );
+});
+
+it('honors an HTTP-date retry window and never starts an already cancelled operation', async () => {
+  const { APICallError } = await import('ai');
+  const { withRateLimitRetry } = await import('../src/ai/retry');
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date('2026-12-01T12:00:00Z'));
+    const job = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new APICallError({
+          message: 'retry',
+          url: 'https://example.invalid',
+          requestBodyValues: {},
+          statusCode: 429,
+          responseHeaders: { 'Retry-After': 'Tue, 01 Dec 2026 12:00:05 GMT' },
+        }),
+      )
+      .mockResolvedValue('ok');
+    const request = withRateLimitRetry(job, input.signal);
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(job).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(request).resolves.toBe('ok');
+    await expect(withRateLimitRetry(job, AbortSignal.abort())).rejects.toThrow();
+    expect(job).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});

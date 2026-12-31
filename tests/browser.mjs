@@ -12,7 +12,7 @@ const page = await browser.newPage({
 page.setDefaultTimeout(10000);
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-await page.goto(process.env.BEAN_WEB_URL || 'http://localhost:5173');
+await page.goto(process.env.BEAN_WEB_URL || 'http://127.0.0.1:5173');
 const google = page.getByRole('button', { name: 'Continue with Google' });
 await google.waitFor();
 if (!(await google.isDisabled())) throw Error('Unconfigured OAuth must stay disabled');

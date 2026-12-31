@@ -1,5 +1,7 @@
 import { SearchSelect } from '../../ui/SearchPicker';
-import { useState, useEffect } from 'react';
+import { request as fetchPage } from '../../api';
+import { useObjectUrl } from '../review/useObjectUrl';
+import { useState, useEffect, useRef } from 'react';
 import { ArrowLeft, Trash2, RefreshCw, Check, ExternalLink } from 'lucide-react';
 import { DocumentPreview } from '../review/DocumentPreview';
 import { ReviewProgress } from '../review/ReviewProgress';
@@ -36,40 +38,43 @@ export function ReportDetail({
     [ack, setAck] = useState(false),
     [filter, setFilter] = useState<'all' | 'pending' | 'approved'>('all'),
     [editing, setEditing] = useState<string[]>([]),
-    [original, setOriginal] = useState(''),
+    [blob, setBlob] = useState<Blob | null>(null),
     [sourcePage, setSourcePage] = useState(1),
     [deleteMode, setDeleteMode] = useState<'keep' | 'delete'>('keep'),
     [confirmation, setConfirmation] = useState<{
       message: string;
       run: () => Promise<void>;
     } | null>(null);
-  useEffect(
-    () => () => {
-      if (original) URL.revokeObjectURL(original);
-    },
-    [original],
-  );
+  const original = useObjectUrl(blob);
+  const pending = useRef<AbortController | null>(null);
+  const confirmationDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!confirmation) return;
+    const dialog = confirmationDialog.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, [confirmation]);
   async function load() {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    const { signal } = controller;
     try {
-      const value = await request<ReportDto>('reports/' + id);
-      setReport(value);
-      if (value.deletionMode === 'keep' || value.deletionMode === 'delete')
-        setDeleteMode(value.deletionMode);
+      const value = await request<ReportDto>('reports/' + id, { signal });
       const rows: ExtractionDto[] = [];
       for (let page = 1; ; page++) {
-        const r = await fetch(`/api/reports/${id}/extractions?limit=100&page=${page}`, {
-          headers: await authHeaders(),
-        });
-        const body = (await r.json()) as {
+        const body = await fetchPage<{
           data: ExtractionDto[];
           meta: { hasMore: boolean };
-          error?: { code?: string; message: string; referenceId?: string };
-        };
-        if (!r.ok)
-          throw Error(body.error?.message || 'Unable to load extracted measurements');
+        }>(`reports/${id}/extractions?limit=100&page=${page}`, { signal });
         rows.push(...body.data);
         if (!body.meta.hasMore) break;
       }
+      if (signal.aborted) return;
+      setError('');
+      setReport(value);
+      if (value.deletionMode === 'keep' || value.deletionMode === 'delete')
+        setDeleteMode(value.deletionMode);
       setItems(rows);
       setSelection((old) =>
         Object.fromEntries(
@@ -82,18 +87,23 @@ export function ReportDetail({
         ),
       );
     } catch (e) {
-      if (needsPassword(e)) setPasswordRequired(true);
-      setError((e as Error).message);
+      if (!signal.aborted) setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (pending.current === controller) {
+        pending.current = null;
+        setLoading(false);
+      }
     }
   }
   useEffect(() => {
     void load();
+    return () => pending.current?.abort();
   }, [id]);
   useEffect(() => {
     if (report?.status !== 'processing') return;
-    const timer = setInterval(() => void load(), 3000);
+    const timer = setInterval(() => {
+      if (!pending.current) void load();
+    }, 3000);
     return () => clearInterval(timer);
   }, [report?.status, id]);
   async function action(fn: () => Promise<void>) {
@@ -125,7 +135,7 @@ export function ReportDetail({
         throw Error(
           'The original document could not be opened. Retry upload/deletion recovery if needed.',
         );
-      setOriginal(URL.createObjectURL(await r.blob()));
+      setBlob(await r.blob());
     });
   }
   const selected = items.filter(
@@ -208,7 +218,7 @@ export function ReportDetail({
               filename={report.originalFilename}
               title="Original medical report"
               page={sourcePage}
-              onClose={() => setOriginal('')}
+              onClose={() => setBlob(null)}
             />
           )}
           {report.documentWarnings.map((w, index) => (
@@ -542,39 +552,42 @@ export function ReportDetail({
         </>
       )}
       {confirmation && (
-        <div className="fixed inset-y-0 left-1/2 z-50 flex w-full max-w-[430px] -translate-x-1/2 items-center bg-[#273222]/40 p-[20px]">
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="report-confirm-title"
-            className={card + ' w-full shadow-xl'}
+        <dialog
+          ref={confirmationDialog}
+          onCancel={() => setConfirmation(null)}
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="report-confirm-title"
+          className={
+            card +
+            ' m-auto w-[calc(100%-40px)] max-w-[390px] shadow-xl backdrop:bg-[#273222]/40'
+          }
+        >
+          <h3
+            id="report-confirm-title"
+            className="text-[length:var(--type-body)] font-medium"
           >
-            <h3
-              id="report-confirm-title"
-              className="text-[length:var(--type-body)] font-medium"
+            Confirm your choice
+          </h3>
+          <p className="my-[18px] text-[length:var(--type-label)] leading-[1.8]">
+            {confirmation.message}
+          </p>
+          <div className="flex justify-end gap-[10px]">
+            <button autoFocus className={button} onClick={() => setConfirmation(null)}>
+              Cancel
+            </button>
+            <button
+              className={primary}
+              onClick={() => {
+                const run = confirmation.run;
+                setConfirmation(null);
+                void action(run);
+              }}
             >
-              Confirm your choice
-            </h3>
-            <p className="my-[18px] text-[length:var(--type-label)] leading-[1.8]">
-              {confirmation.message}
-            </p>
-            <div className="flex justify-end gap-[10px]">
-              <button autoFocus className={button} onClick={() => setConfirmation(null)}>
-                Cancel
-              </button>
-              <button
-                className={primary}
-                onClick={() => {
-                  const run = confirmation.run;
-                  setConfirmation(null);
-                  void action(run);
-                }}
-              >
-                Confirm
-              </button>
-            </div>
+              Confirm
+            </button>
           </div>
-        </div>
+        </dialog>
       )}
     </section>
   );

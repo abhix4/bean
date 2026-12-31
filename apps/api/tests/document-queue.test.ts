@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { readFileSync, readdirSync } from 'node:fs';
+import { migratePatientFixture } from './migrations';
 import { APICallError } from 'ai';
 import { repository } from '../src/repositories/health';
 import { reportsRepository } from '../src/repositories/reports.repository';
@@ -30,13 +30,7 @@ beforeAll(async () => {
   );
   db = (await mf.getD1Database('DB')) as unknown as D1Database;
   bucket = (await mf.getR2Bucket('REPORTS_BUCKET')) as unknown as R2Bucket;
-  for (const file of readdirSync('apps/api/migrations')
-    .filter((f) => f.endsWith('.sql'))
-    .sort())
-    for (const statement of readFileSync('apps/api/migrations/' + file, 'utf8').split(
-      '--> statement-breakpoint',
-    ))
-      await db.prepare(statement).run();
+  await migratePatientFixture(db);
 }, 30000);
 afterAll(async () => {
   await mf?.dispose();
@@ -267,4 +261,70 @@ describe('durable document extraction queue', () => {
       log.mockRestore();
     }
   });
+});
+
+it.each(['laboratory', 'classification'] as const)(
+  'rechecks data policy before queued %s processing',
+  async (kind) => {
+    const { env, sent } = queueEnv();
+    const enabled = { ...env, REPORTS_REAL_DATA_ENABLED: 'true' };
+    const service = reportService(enabled, user, extractor);
+    const { report } = await service.upload(
+      new File([Uint8Array.from(await syntheticPdf())], 'synthetic.pdf', {
+        type: 'application/pdf',
+      }),
+      'real',
+    );
+    if (kind === 'laboratory') await service.extract(report.id, true);
+    else await documentService(enabled, user, processor).classify(report.id, true);
+    const job = message(sent[0]);
+    const model = vi.fn(extractor);
+    const classify = vi.fn(processor.classify);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await consumeDocumentJobs([job], env, {
+        reportExtractor: model,
+        processor: { ...processor, classify },
+      });
+      expect(job.ack).toHaveBeenCalledTimes(1);
+      expect(job.retry).not.toHaveBeenCalled();
+      expect(model).not.toHaveBeenCalled();
+      expect(classify).not.toHaveBeenCalled();
+      expect(await service.get(report.id)).toMatchObject({
+        status: 'failed',
+        errorCode: 'SYNTHETIC_ONLY',
+      });
+    } finally {
+      log.mockRestore();
+    }
+  },
+);
+
+it('retains unexpected storage failures for queue redelivery or dead-letter handling', async () => {
+  const job = message(
+    {
+      kind: 'report_extraction',
+      userId: user,
+      reportId: crypto.randomUUID(),
+      token: crypto.randomUUID(),
+    },
+    5,
+  );
+  const broken = {
+    ...baseEnv,
+    DB: {
+      prepare() {
+        throw new Error('storage offline');
+      },
+    } as unknown as D1Database,
+  };
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    await consumeDocumentJobs([job], broken, { reportExtractor: extractor });
+    expect(job.ack).not.toHaveBeenCalled();
+    expect(job.retry).toHaveBeenCalledWith({ delaySeconds: 60 });
+    expect(JSON.stringify(log.mock.calls)).not.toContain('storage offline');
+  } finally {
+    log.mockRestore();
+  }
 });

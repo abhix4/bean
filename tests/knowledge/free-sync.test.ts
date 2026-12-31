@@ -1,6 +1,6 @@
+import { migrateKnowledge } from './migrations';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { readFileSync, readdirSync } from 'node:fs';
 import { Hono } from '../../apps/api/node_modules/hono';
 import { freeSync } from '../../apps/api/src/services/knowledge/free-sync';
 import { knowledgeService } from '../../apps/api/src/services/knowledge/service';
@@ -41,13 +41,7 @@ async function setup() {
   );
   const db = (await mf.getD1Database('KB')) as unknown as D1Database,
     bucket = (await mf.getR2Bucket('KB_BUCKET')) as unknown as R2Bucket;
-  for (const file of readdirSync('apps/api/knowledge-migrations')
-    .filter((f) => f.endsWith('.sql'))
-    .sort())
-    for (const sql of readFileSync(`apps/api/knowledge-migrations/${file}`, 'utf8').split(
-      '--> statement-breakpoint',
-    ))
-      if (sql.trim()) await db.prepare(sql).run();
+  await migrateKnowledge(db);
   let embedCalls = 0,
     mutations = 0,
     failIndex = false,
@@ -139,64 +133,106 @@ async function setup() {
   };
 }
 describe('free-tier cloud synchronization with local D1/R2 and mocked inference/index', () => {
-  it('synchronizes idempotently, verifies visibility and never publishes automatically', async () => {
-    const f = await setup(),
-      start = await f.service.start(f.input, 'admin'),
-      id = start.sessionId;
-    expect((await f.service.start(f.input, 'admin')).sessionId).toBe(id);
-    await expect(f.service.finish(id)).rejects.toMatchObject({ code: 'SYNC_INCOMPLETE' });
-    await f.service.upload(
-      id,
-      'source',
-      0,
-      f.source,
-      f.input.sourceSha256,
-      'source-part-0',
-    );
-    const artifact = new TextEncoder().encode('{"synthetic":true}');
-    await f.service.upload(
-      id,
-      'artifact',
-      0,
-      artifact,
-      await sha256(artifact),
-      'artifact-part-0',
-    );
-    await f.service.chunks(id, 0, { chunks: f.chunks });
-    await f.service.chunks(id, 0, { chunks: f.chunks });
-    f.setVisible(false);
-    expect((await f.service.index(id, 0)).state).toBe('indexing');
-    expect((await f.service.index(id, 0)).state).toBe('indexing');
-    expect(f.getCalls()).toEqual({ embedCalls: 1, mutations: 1 });
-    f.setVisible(true);
-    expect((await f.service.index(id, 0)).state).toBe('verified');
-    expect((await f.service.index(id, 0)).duplicate).toBe(true);
-    expect((await f.service.finish(id)).reviewRequired).toBe(true);
-    expect((await f.service.finish(id)).state).toBe('complete');
-    expect(await knowledgeService(f.deps).search('test', 2)).toEqual([]);
-    await knowledgeService(f.deps).publish(
-      start.versionId,
-      'admin',
-      'Synthetic fixture and provenance reviewed',
-    );
-    expect(await knowledgeService(f.deps).search('test', 2)).toHaveLength(1);
-    expect(
-      (
-        await mf!
-          .getD1Database('PATIENT_DB')
-          .then((db) =>
-            db
-              .prepare(
-                "SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE 'knowledge_%'",
-              )
-              .first(),
-          )
-      ).n,
-    ).toBe(0);
-    expect(
-      (await mf!.getR2Bucket('PATIENT_BUCKET').then((b) => b.list())).objects,
-    ).toHaveLength(0);
-  }, 30000);
+  it.each([false, true])(
+    'synchronizes idempotently, verifies visibility and never publishes automatically (existing PDF %s)',
+    async (existingPdf) => {
+      const f = await setup();
+      if (existingPdf)
+        await knowledgeService(f.deps).register(
+          new File([f.source], 'fixture.pdf'),
+          metadata,
+          'admin',
+        );
+      const start = await f.service.start(f.input, 'admin'),
+        id = start.sessionId;
+      expect((await f.service.start(f.input, 'admin')).sessionId).toBe(id);
+      await expect(f.service.finish(id)).rejects.toMatchObject({
+        code: 'SYNC_INCOMPLETE',
+      });
+      await expect(
+        f.service.start({ ...f.input, expectedParts: 2 }, 'admin'),
+      ).rejects.toMatchObject({ code: 'SYNC_PLAN_CHANGED' });
+      const otherSource = new TextEncoder().encode('%PDF-other');
+      await expect(
+        f.service.upload(
+          id,
+          'source',
+          0,
+          otherSource,
+          await sha256(otherSource),
+          'source',
+        ),
+      ).rejects.toMatchObject({ code: 'PART_CHECKSUM_MISMATCH' });
+      await f.service.upload(
+        id,
+        'source',
+        0,
+        f.source,
+        f.input.sourceSha256,
+        'source-part-0',
+      );
+      const artifact = new TextEncoder().encode('{"synthetic":true}');
+      await f.service.upload(
+        id,
+        'artifact',
+        0,
+        artifact,
+        await sha256(artifact),
+        'artifact-part-0',
+      );
+      await f.service.chunks(id, 0, { chunks: f.chunks });
+      await f.service.chunks(id, 0, { chunks: f.chunks });
+      await expect(
+        f.service.chunks(id, 1, { chunks: [{ ...f.chunks[0], pageEnd: 2 }] }),
+      ).rejects.toMatchObject({ code: 'BATCH_CONFLICT' });
+      f.setVisible(false);
+      expect((await f.service.index(id, 0)).state).toBe('indexing');
+      expect((await f.service.index(id, 0)).state).toBe('indexing');
+      expect(f.getCalls()).toEqual({ embedCalls: 1, mutations: 1 });
+      f.setVisible(true);
+      expect((await f.service.index(id, 0)).state).toBe('verified');
+      expect((await f.service.index(id, 0)).duplicate).toBe(true);
+      expect((await f.service.finish(id)).reviewRequired).toBe(true);
+      expect((await f.service.finish(id)).state).toBe('complete');
+      const version = await knowledgeService(f.deps).version(start.versionId);
+      const stored = await f.deps.bucket.get(version.original_key);
+      if (existingPdf)
+        expect(await stored?.text()).toBe(new TextDecoder().decode(f.source));
+      else
+        expect(await stored?.json()).toMatchObject({
+          sourceSha256: f.input.sourceSha256,
+          partCount: 1,
+          bytes: f.source.length,
+        });
+      await expect(f.service.cancel(id)).rejects.toMatchObject({
+        code: 'ALREADY_COMPLETE',
+      });
+      expect(await knowledgeService(f.deps).search('test', 2)).toEqual([]);
+      await knowledgeService(f.deps).publish(
+        start.versionId,
+        'admin',
+        'Synthetic fixture and provenance reviewed',
+      );
+      expect(await knowledgeService(f.deps).search('test', 2)).toHaveLength(1);
+      expect(
+        (
+          await mf!
+            .getD1Database('PATIENT_DB')
+            .then((db) =>
+              db
+                .prepare(
+                  "SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE 'knowledge_%'",
+                )
+                .first(),
+            )
+        ).n,
+      ).toBe(0);
+      expect(
+        (await mf!.getR2Bucket('PATIENT_BUCKET').then((b) => b.list())).objects,
+      ).toHaveLength(0);
+    },
+    30000,
+  );
   it('recovers failed indexing from persisted embedding artifacts without repeated inference', async () => {
     const f = await setup(),
       { sessionId: id } = await f.service.start(f.input, 'admin');
@@ -204,6 +240,11 @@ describe('free-tier cloud synchronization with local D1/R2 and mocked inference/
     f.setFailIndex(true);
     await expect(f.service.index(id, 0)).rejects.toThrow();
     f.setFailIndex(false);
+    expect(await f.service.index(id, 0)).toMatchObject({
+      state: 'indexing',
+      uncertain: true,
+    });
+    expect(f.getCalls()).toEqual({ embedCalls: 1, mutations: 1 });
     await f.service.index(id, 0, true);
     expect(f.getCalls()).toEqual({ embedCalls: 1, mutations: 2 });
   }, 30000);

@@ -1,5 +1,5 @@
 import { SearchSelect } from '../../ui/SearchPicker';
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import {
   documentTypes,
@@ -34,29 +34,39 @@ export function DocumentDetail({
     (doc.documentType === 'unknown' || doc.classification.requiresClarification);
   const pollingIntervalMs = 3000;
   const maxPollingAttempts = 600;
+  const reading = useRef<AbortController | null>(null);
+  useEffect(() => () => reading.current?.abort(), [id]);
   const waitForDocument = async (
+    signal: AbortSignal,
     finished: (value: MedicalDocument) => boolean,
   ): Promise<MedicalDocument> => {
     for (let attempt = 0; attempt < maxPollingAttempts; attempt++) {
-      const current = await data<MedicalDocument>('documents/' + id);
+      signal.throwIfAborted();
+      const current = await data<MedicalDocument>('documents/' + id, { signal });
       if (finished(current)) return current;
       await new Promise((resolve) => setTimeout(resolve, pollingIntervalMs));
     }
     throw new Error('Reading is still running. Refresh the document to check progress.');
   };
   const read = async () => {
-    if (!doc) return;
+    if (!doc || !consent) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    reading.current = controller;
     try {
       let current = doc;
       const input = { consent: true, ...(password ? { password } : {}) };
       if (current.documentType === 'unknown') {
         const classified = await data<{ document: MedicalDocument }>(
           'documents/' + id + '/classify',
-          post(input),
+          { ...post(input), signal },
         );
         current = classified.document;
         if (current.reportStatus === 'processing')
-          current = await waitForDocument((value) => value.reportStatus !== 'processing');
+          current = await waitForDocument(
+            signal,
+            (value) => value.reportStatus !== 'processing',
+          );
         if (current.reportStatus === 'failed')
           throw new Error('The document could not be identified. Please retry.');
         if (current.classification?.requiresClarification && !current.typeConfirmed)
@@ -66,30 +76,33 @@ export function DocumentDetail({
         const result = await data<{
           document: MedicalDocument;
           prescriptionId: string | null;
-        }>('documents/' + id + '/extract', post(input));
+        }>('documents/' + id + '/extract', { ...post(input), signal });
         let finished = result.document;
         if (!result.prescriptionId)
           finished = await waitForDocument(
+            signal,
             (value) => !!value.prescriptionId || value.reportStatus !== 'processing',
           );
         if (!finished.prescriptionId)
           throw new Error('The prescription could not be read. Please retry.');
-        onPrescription(finished.prescriptionId);
+        if (!signal.aborted) onPrescription(finished.prescriptionId);
       } else if (current.documentType === 'laboratory_report') {
         const result = await data<{ document: MedicalDocument }>(
           'documents/' + id + '/extract',
-          post(input),
+          { ...post(input), signal },
         );
         let finished = result.document;
         if (finished.reportStatus === 'processing')
           finished = await waitForDocument(
+            signal,
             (value) => value.reportStatus !== 'processing',
           );
         if (finished.reportStatus === 'failed')
           throw new Error('The laboratory report could not be read. Please retry.');
-        onOpenLabs(id);
+        if (!signal.aborted) onOpenLabs(id);
       }
     } finally {
+      reading.current = null;
       setPassword('');
     }
   };
@@ -165,6 +178,7 @@ export function DocumentDetail({
                 <label className="bean-medical-check">
                   <input
                     type="checkbox"
+                    disabled={action.busy}
                     checked={consent}
                     onChange={(e) => setConsent(e.target.checked)}
                   />

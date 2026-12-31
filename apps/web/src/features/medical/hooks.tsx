@@ -1,30 +1,42 @@
 import { useEffect, useState } from 'react';
 import { request } from './client';
 
-export function useLoad<T>(path: string, version = 0) {
-  const [result, setResult] = useState<T | null>(null),
+function loadOne<T>(path: string, signal: AbortSignal) {
+  return request<T>(path, { signal });
+}
+
+export function useLoad<T>(
+  path: string | null,
+  version = 0,
+  load: (path: string, signal: AbortSignal) => Promise<T> = loadOne,
+) {
+  const [snapshot, setSnapshot] = useState<{ path: string; value: T } | null>(null),
     [error, setError] = useState(''),
     [loading, setLoading] = useState(true),
     [nonce, setNonce] = useState(0);
   useEffect(() => {
-    let alive = true;
+    if (path === null) return;
+    const controller = new AbortController();
     setLoading(true);
     setError('');
-    request<T>(path)
+    load(path, controller.signal)
       .then((value) => {
-        if (alive) setResult(value);
+        if (!controller.signal.aborted) setSnapshot({ path, value });
       })
       .catch((e) => {
-        if (alive) setError((e as Error).message);
+        if (!controller.signal.aborted) setError((e as Error).message);
       })
       .finally(() => {
-        if (alive) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
-    return () => {
-      alive = false;
-    };
-  }, [path, version, nonce]);
-  return { result, error, loading, reload: () => setNonce((v) => v + 1) };
+    return () => controller.abort();
+  }, [path, version, nonce, load]);
+  return {
+    result: snapshot?.path === path ? snapshot.value : null,
+    error,
+    loading,
+    reload: () => setNonce((v) => v + 1),
+  };
 }
 
 export function useAction(onDone?: () => void) {

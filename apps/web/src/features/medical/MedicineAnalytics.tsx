@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { dateKey } from '../../../../../packages/shared/src';
 import type { MedicalRecord } from '../../../../../packages/shared/src/medical';
-import { request, type List } from './client';
+import { allPages } from '../../api';
 import './medicine-analytics.css';
 
 type Range = '7' | '30' | '90' | 'custom';
@@ -11,23 +11,13 @@ function shiftDay(day: string, offset: number) {
     .toISOString()
     .slice(0, 10);
 }
+const shortFormat = new Intl.DateTimeFormat(undefined, {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
 const shortDate = (day: string) =>
-  new Date(day + 'T12:00:00Z').toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
-async function allPages(path: string, signal: AbortSignal) {
-  const rows: MedicalRecord[] = [];
-  for (let page = 1; ; page++) {
-    const result = await request<List<MedicalRecord>>(
-      `${path}${path.includes('?') ? '&' : '?'}limit=100&page=${page}`,
-      { signal },
-    );
-    rows.push(...result.data);
-    if (!result.meta.hasMore) return rows;
-  }
-}
+  day ? shortFormat.format(new Date(day + 'T12:00:00Z')) : '';
 function stats(rows: MedicalRecord[]) {
   const taken = rows.filter((row) => row.data.status === 'taken').length;
   return {
@@ -82,14 +72,14 @@ export function MedicineAnalytics({
     const lower = shiftDay(from, -1) + 'T00:00:00.000Z';
     const upper = shiftDay(to, 1) + 'T23:59:59.999Z';
     Promise.all([
-      allPages(
+      allPages<MedicalRecord>(
         'medication-logs?from=' +
           encodeURIComponent(lower) +
           '&to=' +
           encodeURIComponent(upper),
         controller.signal,
       ),
-      allPages('medications', controller.signal),
+      allPages<MedicalRecord>('medications', controller.signal),
     ])
       .then(([events, meds]) => {
         if (controller.signal.aborted) return;
@@ -111,10 +101,18 @@ export function MedicineAnalytics({
       });
     return () => controller.abort();
   }, [from, to, valid, version, retry, zone]);
-  const filtered = useMemo(
-    () => logs.filter((row) => medicine === 'all' || row.data.medicationId === medicine),
-    [logs, medicine],
-  );
+  const byMedicine = useMemo(() => {
+    const groups = new Map<string, MedicalRecord[]>();
+    for (const row of logs) {
+      const key = String(row.data.medicationId);
+      const group = groups.get(key);
+      if (group) group.push(row);
+      else groups.set(key, [row]);
+    }
+    return groups;
+  }, [logs]);
+  const filtered = medicine === 'all' ? logs : (byMedicine.get(medicine) ?? []);
+
   const summary = stats(filtered);
   const days = valid
     ? Array.from({ length: count }, (_, index) => shiftDay(from, index))
@@ -124,16 +122,18 @@ export function MedicineAnalytics({
     const map = new Map<string, MedicalRecord[]>();
     for (const row of filtered) {
       const day = dateKey(String(row.data.occurredAt), zone);
-      map.set(day, [...(map.get(day) ?? []), row]);
+      const events = map.get(day);
+      if (events) events.push(row);
+      else map.set(day, [row]);
     }
     return map;
   }, [filtered, zone]);
   const selectedLogs = daily.get(selection) ?? [];
   const selectedStats = stats(selectedLogs);
-  const details = `${shortDate(selection)} · ${selectedLogs.length ? `${selectedStats.taken} taken, ${selectedLogs.filter((row) => row.data.status === 'missed').length} missed, ${selectedLogs.filter((row) => row.data.status === 'skipped').length} skipped` : 'No doses recorded'}`;
-  const medicineRows = medications.filter((row) =>
-    logs.some((log) => log.data.medicationId === row.id),
-  );
+  const details = !valid
+    ? ''
+    : `${shortDate(selection)} · ${selectedLogs.length ? `${selectedStats.taken} taken, ${selectedLogs.filter((row) => row.data.status === 'missed').length} missed, ${selectedLogs.filter((row) => row.data.status === 'skipped').length} skipped` : 'No doses recorded'}`;
+  const medicineRows = medications.filter((row) => byMedicine.has(row.id));
   const name = (row: MedicalRecord) =>
     [row.data.originalMedicationName, row.data.strength, row.data.strengthUnit]
       .filter(Boolean)
@@ -307,7 +307,7 @@ export function MedicineAnalytics({
           <p>No medicine dose logs in this range.</p>
         ) : (
           medicineRows.map((row) => {
-            const value = stats(logs.filter((log) => log.data.medicationId === row.id));
+            const value = stats(byMedicine.get(row.id) ?? []);
             return (
               <button
                 key={row.id}

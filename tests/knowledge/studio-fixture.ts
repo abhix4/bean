@@ -1,7 +1,8 @@
+import { migrateKnowledge } from './migrations';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Hono } from '../../apps/api/node_modules/hono';
 import { createKnowledgeRoutes } from '../../apps/api/src/routes/knowledge';
@@ -69,13 +70,7 @@ export async function studioFixture() {
   );
   const db = (await mf.getD1Database('KB')) as unknown as D1Database,
     bucket = (await mf.getR2Bucket('BUCKET')) as unknown as R2Bucket;
-  for (const file of readdirSync('apps/api/knowledge-migrations')
-    .filter((f) => f.endsWith('.sql'))
-    .sort())
-    for (const sql of readFileSync('apps/api/knowledge-migrations/' + file, 'utf8').split(
-      '--> statement-breakpoint',
-    ))
-      if (sql.trim()) await db.prepare(sql).run();
+  await migrateKnowledge(db);
   const model = medicalProofDirectory
     ? new LocalBge('services/document-parser/.venv/bin/python')
     : undefined;

@@ -41,7 +41,12 @@ export function knowledgeAdapters(
   let vectors: VectorStore;
   if (env.KNOWLEDGE_LOCAL_MODE === 'true') {
     const url = new URL(env.KNOWLEDGE_PARSER_URL || 'http://127.0.0.1:8791');
-    if (!['127.0.0.1', 'localhost'].includes(url.hostname))
+    if (
+      !['http:', 'https:'].includes(url.protocol) ||
+      !['127.0.0.1', 'localhost'].includes(url.hostname) ||
+      url.username ||
+      url.password
+    )
       throw new AppError(
         503,
         'KNOWLEDGE_LOCAL_CONFIG',
@@ -59,6 +64,7 @@ export function knowledgeAdapters(
           );
         const response = await fetch(new URL('/embed', url), {
           method: 'POST',
+          redirect: 'manual',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${env.KNOWLEDGE_PARSER_TOKEN}`,
@@ -79,8 +85,13 @@ export function knowledgeAdapters(
     };
     vectors = {
       async remove(ids) {
-        for (const id of ids)
-          await db.prepare('DELETE FROM knowledge_dev_vectors WHERE id=?').bind(id).run();
+        if (!ids.length) return;
+        await db
+          .prepare(
+            'DELETE FROM knowledge_dev_vectors WHERE id IN (SELECT value FROM json_each(?))',
+          )
+          .bind(JSON.stringify(ids))
+          .run();
       },
       async upsert(rows) {
         for (let i = 0; i < rows.length; i += 30)
@@ -97,20 +108,25 @@ export function knowledgeAdapters(
           );
       },
       async present(ids) {
-        const found: string[] = [];
-        for (const id of ids)
-          if (
-            await db
-              .prepare('SELECT id FROM knowledge_dev_vectors WHERE id=?')
-              .bind(id)
-              .first()
+        if (!ids.length) return [];
+        const { results } = await db
+          .prepare(
+            'SELECT id FROM knowledge_dev_vectors WHERE id IN (SELECT value FROM json_each(?))',
           )
-            found.push(id);
-        return found;
+          .bind(JSON.stringify(ids))
+          .all<{ id: string }>();
+        return results.map((row) => row.id);
       },
       async query(values, topK) {
         const rows = await db
-          .prepare('SELECT id,values_json FROM knowledge_dev_vectors LIMIT 1001')
+          .prepare(
+            `SELECT d.id,d.values_json FROM knowledge_dev_vectors d
+              JOIN knowledge_chunks c ON d.id=c.id
+              JOIN knowledge_document_versions v ON v.id=c.document_version_id
+              WHERE c.kind='child' AND c.status='active' AND v.state='ready' AND v.embedding_model=?
+              LIMIT 1001`,
+          )
+          .bind(localModelIdentity)
           .all<{ id: string; values_json: string }>();
         if (rows.results.length > 1000)
           throw new AppError(

@@ -93,10 +93,8 @@ try {
   await medicine.getByRole('heading', { name: 'Cardace 5 mg', exact: true }).waitFor();
   await page.getByText('Schedule settings', { exact: true }).click();
   await page.getByLabel('Schedule date', { exact: true }).fill('2026-12-20');
-  await page
-    .locator('.bean-dose-time-chips')
-    .getByText('10:00', { exact: true })
-    .waitFor();
+  await medicine.locator('.exact-medicine-meta').filter({ hasText: /10:00/ }).waitFor();
+  await medicine.getByText('More options', { exact: true }).click();
   await medicine.getByText('Log a dose', { exact: true }).click();
   await medicine.getByRole('button', { name: 'Save dose log', exact: true }).click();
   await medicine.getByText('Dose log saved.', { exact: true }).waitFor();

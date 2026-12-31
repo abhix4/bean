@@ -4,10 +4,10 @@ A mobile-first kidney health tracking prototype. React, Vite, Tailwind, Lucide a
 
 ## Local setup
 
-Requires Node 22.13+ and pnpm 10+.
+Use Node 24 and pnpm 11 for the tested setup. The locked workspace requires Node 22.19+ and a pnpm release supporting `allowBuilds` (10.26+). See the [release review](docs/production-readiness.md) for measurements, test coverage and deployment constraints.
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm db:migrate
 pnpm db:seed # optional, synthetic Alex account only
 cp .env.example apps/api/.dev.vars
@@ -15,7 +15,7 @@ cp .env.example apps/api/.dev.vars
 pnpm dev
 ```
 
-Open http://localhost:5173. Vite forwards `/api` to Wrangler on port 8787. Without a Gemini key, tracking works and chat reports its configuration requirement. No simulated model answers are generated. The demo badge denotes synthetic development use; do not enter real patient data into the demo.
+Open http://127.0.0.1:5173. Vite forwards `/api` to Wrangler on port 8787. Without a Gemini key, tracking works and chat reports its configuration requirement. No simulated model answers are generated. The demo badge denotes synthetic development use; do not enter real patient data into the demo.
 
 For the Phase 5 medical assistant, start the frontend and knowledge-enabled API together:
 
@@ -29,7 +29,7 @@ local patient and knowledge migrations, and starts the frontend, API and existin
 Python parser/embedding service. It requires the existing parser `.venv` and cached
 models; nothing is downloaded automatically. If absent, a parser credential is
 created in `.dev.vars` and shared with the parser without printing its value.
-The parser binds only to loopback and runs extraction in offline mode.
+The parser binds only to loopback and runs extraction in offline mode. Run one parser process per data directory so interrupted jobs can resume safely.
 
 The command reuses `/tmp/bean-knowledge-local-state`, separate from ordinary
 `pnpm dev` storage, so patient records may differ. It does not copy records, deploy,
@@ -57,7 +57,7 @@ A fluid entry travels from the form through a strict Zod schema, service, owner-
 
 A chat request requires explicit Gemini consent. The Worker loads only the owned conversation, persists the user's message, and streams the model response. Tools inherit the authenticated service; they never accept user IDs. Read tools return database facts. Write tools validate exact values and preserve units. A five-step limit bounds tool execution. The final response is persisted after generation. The model is instructed to clarify incomplete measurements and cannot edit or delete records.
 
-Manual creates require an `Idempotency-Key`; a unique database index prevents duplicate writes on a retry. Chat request UUIDs prevent resubmission of a previously accepted turn, and write tools key a measurement to the turn and validated payload. A failed/partial chat turn is retained for inspection; retries can return 409 to avoid uncertain repeated writes. Deletion in the UI requires confirmation.
+Manual creates require an `Idempotency-Key`. Use a fresh UUID for each action and reuse it for retries. The prefixes `agent:` and `report-import:` are reserved for internal writes. Chat request UUIDs prevent resubmission of a previously accepted turn, and write tools key a measurement to the turn and validated payload. A failed/partial chat turn is retained for inspection; retries can return 409 to avoid uncertain repeated writes. Deletion in the UI requires confirmation.
 
 ## API
 
@@ -70,23 +70,24 @@ Chat payload: `{ text, conversationId, requestId, consent: true }`. Response: AI
 ## Verification
 
 ```bash
-pnpm typecheck
-pnpm lint
-pnpm test
-pnpm build
-# With pnpm dev running:
+pnpm verify # format, lint, both TS projects, Vitest, OCR, web build, Worker dry run
+pnpm audit
+# With a locally installed Chromium and disposable databases
+CHROME_PATH=/usr/bin/chromium pnpm test:browser:reports
+CHROME_PATH=/usr/bin/chromium pnpm test:studio:browser
+# With pnpm dev running on synthetic data
 node tests/smoke.mjs
 CHROME_PATH=/usr/bin/google-chrome node tests/browser.mjs
 ```
 
-The unit suite checks validation, ownership-field rejection, time-zone boundaries, unknown volumes and service/tool wiring. API smoke checks exercise actual local D1 CRUD and retry deduplication. Browser checks verify screen navigation, logging dialog, 320px overflow and the 430px desktop width. Set `CHROME_PATH` to an installed Chrome-compatible executable. The browser test writes its screenshot to `/tmp/bean-home.png`.
+The unit suite checks validation, ownership-field rejection, time-zone boundaries, unknown volumes and service/tool wiring. API smoke checks exercise actual local D1 CRUD and retry deduplication. Browser checks verify screen navigation, logging dialog, 320px overflow and the 960px desktop content width. Set `CHROME_PATH` to an installed Chrome-compatible executable. The browser test writes its screenshot to `/tmp/bean-home.png`.
 
 ## Deployment and remaining production work
 
 1. Create a D1 database using `pnpm --filter @kidney/api exec wrangler d1 create kidney-health`. Put its actual ID in `apps/api/wrangler.jsonc`.
-2. Set `DEMO_MODE` to `false`. Configure `AUTH_ISSUER`, `AUTH_AUDIENCE`, and `AUTH_JWKS_URL` for a trusted OIDC issuer. The API verifies JWT signature, issuer, audience and subject. Demo access is restricted to localhost even when the flag is true. Firebase Google sign-in is implemented; use FIREBASE_PROJECT_ID and the Firebase setup below instead of these generic OIDC options when using Firebase.
+2. Set `DEMO_MODE` to `false`. Configure `AUTH_ISSUER`, `AUTH_AUDIENCE`, and `AUTH_JWKS_URL` for a trusted OIDC issuer. The API verifies the JWT signature, issuer, audience, expiry and subject. Supply a nonempty `sub` of at most 200 characters and an `exp` claim. Use HTTPS for the key endpoint outside loopback. Demo access requires a loopback host, no configured identity provider and no bearer header. The Worker rejects cross-site demo requests. Firebase Google sign-in is implemented; use FIREBASE_PROJECT_ID and the Firebase setup below instead of these generic OIDC options when using Firebase.
 3. Set the Gemini key with `pnpm --filter @kidney/api exec wrangler secret put GOOGLE_GENERATIVE_AI_API_KEY`. Never ship it to the browser.
-4. Apply migrations with `pnpm --filter @kidney/api exec wrangler d1 migrations apply kidney-health --remote`, then deploy with `pnpm --filter @kidney/api deploy`.
+4. Provision the private R2 bucket, document queue and dead-letter queue named in the Wrangler configuration. Coordinate migration `0011_document_ownership` with the Worker upgrade. Pause legacy uploads during the backfill so no report misses its document row. Apply migrations with `pnpm --filter @kidney/api exec wrangler d1 migrations apply kidney-health --remote`, then deploy with `pnpm --filter @kidney/api deploy`.
 5. Host `apps/web/dist` behind the same origin, routing `/api/*` to the Worker. Serve `index.html` for app routes such as `/records`, `/ask-bean`, and `/profile` so direct links and reloads work. Local Vite proxying does not configure production routing. No extra hosting service is provisioned by this repository.
 
 Known prototype limits: rate limiting is per Worker isolate and must be replaced with a platform-level rule before public use. Record APIs support bounded pagination and server-side date-range filtering. Chat streams structured tool results into native health cards and charts. There is no dedicated ambiguous-write approval protocol beyond conversational clarification. Conversation history can be selected in the companion and survives refresh. Model history stores SDK UI message parts with intermediate tool inputs/results and explicit completion status. Phase 3 includes both deterministic mock-model tests and a separately executed live Gemini evaluation using synthetic data. End-to-end multi-user OIDC testing and independent privacy/security review remain necessary before handling real health information.
@@ -98,8 +99,6 @@ Implementation references: [Hono D1/Drizzle guide](https://hono.dev/examples/dri
 ## Pre-commit linting
 
 Husky runs `pnpm format:check` and `pnpm lint` before each commit and blocks the commit if either check fails. Run `pnpm format` to format files with Prettier (90-column target). Run `pnpm lint:fix` to apply available automatic fixes. `pnpm install` runs the `prepare` script to register the hooks in a normal Git checkout.
-
-This workspace currently contains a read-only placeholder `.git` directory rather than a Git repository, so hook registration requires a real checkout. After restoring Git metadata, run `pnpm prepare`. To skip hook installation in CI, set `HUSKY=0`.
 
 ## Firebase configuration
 
@@ -121,14 +120,14 @@ FIREBASE_PROJECT_ID=your-project-id
 DEMO_MODE=false
 ```
 
-6. In **Authentication → Settings → Authorized domains**, add `localhost` for development and your actual hostname for deployment. New projects may not include localhost automatically. Configure your password policy and email templates in Authentication as desired.
-7. Restart `pnpm dev`, open http://localhost:5173, and choose **Continue with Google**. You can then sign out in Profile and sign in again. Firebase Console’s Authentication Users tab lists registered users.
+6. In **Authentication → Settings → Authorized domains**, add `127.0.0.1` and `localhost` for development and your actual hostname for deployment. New projects may not include localhost automatically. Configure your password policy and email templates in Authentication as desired.
+7. Restart `pnpm dev`, open http://127.0.0.1:5173, and choose **Continue with Google**. You can then sign out in Profile and sign in again. Firebase Console’s Authentication Users tab lists registered users.
 
 For production, set `FIREBASE_PROJECT_ID` in the Worker's vars and `DEMO_MODE=false`; set the three `VITE_FIREBASE_*` values in the frontend build environment before `pnpm build`. The web configuration is public; never paste Firebase Admin/service-account keys into it. No Firebase Admin SDK or service-account secret is required for this Worker integration.
 
-The browser uses Firebase’s modular SDK with session persistence. It fetches a fresh valid ID token through the SDK for REST requests and chat. The Worker verifies that token with Google's published rotating keys using `jose`, with RS256, project-specific issuer and audience, required timestamp claims and a nonempty UID. Firebase configuration takes precedence over demo mode; missing or invalid tokens return 401. D1 queries continue to scope all health data to the verified UID. Conversation storage is namespaced per account and the React application unmounts on sign-out, clearing in-memory health data. Demo records are never automatically transferred into a real account.
+Firebase keeps local sessions across browser restarts when storage is available and falls back to memory when it is blocked. Sign out before leaving a shared browser. It fetches a fresh valid ID token through the SDK for REST requests and chat. The Worker verifies that token with Google's published rotating keys using `jose`, with RS256, project-specific issuer and audience, required timestamp claims and a nonempty UID. Firebase configuration takes precedence over demo mode; missing or invalid tokens return 401. D1 queries continue to scope all health data to the verified UID. Conversation storage is namespaced per account and the React application unmounts on sign-out, clearing in-memory health data. Demo records are never automatically transferred into a real account.
 
-Without web configuration, the screen explains setup and offers an explicit synthetic demo only in development. Firebase and the Worker must use the same project. Live Google sign-in requires your configured Firebase project and have not been verified against a real project in this workspace. Token revocation/disabled-account checks are not performed by offline JWT verification; issued tokens may remain valid until expiry. “Delete all my data” removes D1 records and original R2 reports, not the Firebase Authentication account; account deletion can be managed in Firebase Console.
+Without web configuration, the screen explains setup and offers an explicit synthetic demo only in development. Firebase and the Worker must use the same project. Live Google sign-in requires your configured Firebase project and has not been verified against a real project in this workspace. Token revocation/disabled-account checks are not performed by offline JWT verification; issued tokens may remain valid until expiry. “Delete all my data” removes D1 records and original R2 reports, not the Firebase Authentication account; account deletion can be managed in Firebase Console.
 
 References: [Firebase password authentication](https://firebase.google.com/docs/auth/web/password-auth), [Firebase ID token verification](https://firebase.google.com/docs/auth/admin/verify-id-tokens).
 
@@ -138,7 +137,7 @@ Bean supports Google sign-in through Firebase's `GoogleAuthProvider` and `signIn
 
 1. In Firebase Console, open **Authentication → Sign-in method → Google**.
 2. Enable Google, choose a **project support email**, and save.
-3. Add `localhost` and your production hostname under **Authentication → Settings → Authorized domains**.
+3. Add `127.0.0.1`, `localhost` and your production hostname under **Authentication → Settings → Authorized domains**.
 4. Use the same Firebase web configuration and API `FIREBASE_PROJECT_ID` described above, then restart `pnpm dev`.
 5. Click **Continue with Google**. Allow the sign-in popup if your browser blocks it.
 
@@ -187,8 +186,11 @@ and optionally set `AI_GATEWAY_TOKEN` as a Worker secret; requests then use the
 
 When the `DOCUMENT_JOBS` Queue binding is configured (the checked-in `wrangler.jsonc`
 does this), extraction and classification return `202` with a durable processing state.
-The producer enqueues only the owner/document identifiers and a fencing token, never
-document bytes, passwords or model output. The queue consumer runs the same
+Queue messages carry a job kind, owner and document identifiers, a fencing token and,
+where needed, the previous report state. They exclude document bytes, passwords and
+model output. Each invocation processes one job. The application defaults to three
+attempts and supports up to five. The queue permits four redeliveries so infrastructure
+failures can reach the dead-letter queue. The queue consumer runs the same
 token-fenced storage, model, validation and save path as local synchronous mode, renews
 leases, retries transient model failures with backoff, and leaves the document failed on
 exhausted attempts. Encrypted PDFs with a supplied password stay synchronous so the

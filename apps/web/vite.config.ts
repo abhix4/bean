@@ -3,6 +3,5 @@ import react from '@vitejs/plugin-react';
 import tailwind from '@tailwindcss/vite';
 export default defineConfig({
   plugins: [react(), tailwind()],
-  build: { rollupOptions: { output: { manualChunks: { charts: ['recharts'] } } } },
   server: { proxy: { '/api': process.env.BEAN_API_ORIGIN || 'http://localhost:8787' } },
 });

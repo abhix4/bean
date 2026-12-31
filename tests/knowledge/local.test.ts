@@ -1,5 +1,15 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, writeFileSync, readFileSync, rmSync, mkdirSync } from 'node:fs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  existsSync,
+  mkdtempSync,
+  writeFileSync,
+  readFileSync,
+  rmSync,
+  mkdirSync,
+} from 'node:fs';
+import { syncLocal } from '../../scripts/knowledge/sync';
+import { knowledgeEndpoint } from '../../scripts/knowledge/endpoint';
+import { localModelIdentity } from '../../packages/knowledge/src/embeddings';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -76,6 +86,100 @@ function fixture(pages = 25) {
   };
 }
 describe('durable local ingestion', () => {
+  it('retains identical chunk IDs in separate jobs with different resource limits', async () => {
+    const f = fixture(2);
+    try {
+      const first = await f.store.create(f.file, metadata);
+      const second = await f.store.create(f.file, metadata, { maxPages: 200 });
+      expect(second.id).not.toBe(first.id);
+      const before = await f.store.resume(first.id);
+      const after = await f.store.resume(second.id);
+      expect(after.chunks).toBe(before.chunks);
+      expect(f.store.chunks(second.id, 0)).toEqual(f.store.chunks(first.id, 0));
+      // Simulate a previously completed batch missing all index rows.
+      f.store.db.prepare('DELETE FROM chunks WHERE job_id=?').run(second.id);
+      expect((await f.store.resume(second.id)).chunks).toBe(before.chunks);
+      expect(f.calls).toHaveLength(2);
+    } finally {
+      f.store.close();
+    }
+  });
+  it('forces offline retry and cleans up transient text and vectors on success and failure', async () => {
+    const f = fixture(1);
+    try {
+      const job = await f.store.create(f.file, metadata, { offline: false });
+      const paths: string[] = [];
+      f.store.runner = async (args, config, cancelled) => {
+        expect(config.offline).toBe(true);
+        if (args[2] !== 'embed') return f.runner(args, config, cancelled);
+        paths.push(args[3], args[4]);
+        const [text] = JSON.parse(readFileSync(args[3], 'utf8'));
+        atomicJson(args[4], {
+          identity: localModelIdentity,
+          data: [Array.from({ length: 768 }, (_, i) => (i === 0 ? 1 : 0))],
+        });
+        if (text === 'unavailable') throw new Error('SYNTHETIC_FAILURE');
+      };
+      await f.store.resume(job.id, false, true);
+      f.store.review(job.id, 'Reviewed synthetic source and extraction');
+      await f.store.embedOffline(job.id);
+      expect(await f.store.searchOffline(job.id, 'synthetic')).toHaveLength(1);
+      await expect(f.store.searchOffline(job.id, 'unavailable')).rejects.toThrow(
+        'SYNTHETIC_FAILURE',
+      );
+      expect(paths).toHaveLength(6);
+      expect(paths.every((path) => !existsSync(path))).toBe(true);
+    } finally {
+      f.store.close();
+    }
+  });
+  it('requires secure remote targets and keeps sync receipts isolated by server session', async () => {
+    for (const target of [
+      'http://example.org',
+      'ftp://localhost',
+      'https://user:password@example.org',
+    ])
+      expect(() => knowledgeEndpoint(target)).toThrow('USE_HTTPS');
+    const f = fixture(1);
+    try {
+      const job = await f.store.create(f.file, metadata);
+      await f.store.resume(job.id);
+      const origin = 'http://localhost:8788';
+      let sessionId = crypto.randomUUID(),
+        uncertain = true;
+      const uploaded: string[] = [];
+      vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+        expect(init.redirect).toBe('error');
+        if (url.pathname.endsWith('/sync'))
+          return Response.json({
+            sessionId,
+            state: 'active',
+            versionId: job.version_id,
+            model: localModelIdentity,
+          });
+        if (url.pathname.endsWith('/source/0')) uploaded.push(sessionId);
+        if (url.pathname.endsWith('/index/0'))
+          return Response.json(
+            uncertain ? { state: 'indexing', uncertain: true } : { state: 'verified' },
+          );
+        return Response.json({ state: 'complete' });
+      });
+      await expect(syncLocal(f.store, job.id, origin)).rejects.toThrow(
+        'UNCERTAIN_INDEX_MUTATION',
+      );
+      expect(f.store.job(job.id).state).toBe('paused');
+      uncertain = false;
+      await syncLocal(f.store, job.id, origin, undefined, true);
+      expect(uploaded).toEqual([sessionId]);
+      const prior = sessionId;
+      sessionId = crypto.randomUUID();
+      await syncLocal(f.store, job.id, origin);
+      expect(uploaded).toEqual([prior, sessionId]);
+    } finally {
+      vi.unstubAllGlobals();
+      f.store.close();
+    }
+  });
   it('uses hierarchical v3 for new ingestion and preserves explicit legacy rollback', async () => {
     const f = fixture(1);
     const runner = async (

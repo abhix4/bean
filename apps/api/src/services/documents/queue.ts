@@ -1,7 +1,7 @@
 import { AppError } from '../../utils/errors';
 import { RetryableExtractionFailure } from '../reports/extraction-failure';
 import { reportService } from '../reports/report.service';
-import { reportConfig, type ReportEnvironment } from '../reports/storage.service';
+import type { ReportEnvironment } from '../reports/storage.service';
 import type { ReportExtractor } from '../../ai/report-extraction/extractor';
 import { documentService } from './document.service';
 import { documentJobSchema } from './jobs';
@@ -68,9 +68,9 @@ export async function consumeDocumentJobs(
             attempt: message.attempts,
           }),
         );
-        if (message.attempts < reportConfig(env).jobMaxAttempts)
-          message.retry({ delaySeconds: retryDelay(message.attempts) });
-        else message.ack();
+        // The failure itself could not be recorded. Let the queue's delivery
+        // limit and dead-letter policy handle it instead of losing the job.
+        message.retry({ delaySeconds: retryDelay(message.attempts) });
       }
     }),
   );

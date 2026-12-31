@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useObjectUrl } from '../review/useObjectUrl';
+import { useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { DocumentPreview } from '../review/DocumentPreview';
 import { authHeaders } from '../../auth/firebase';
@@ -7,16 +8,11 @@ import { data } from './client';
 import { useAction } from './hooks';
 
 export function OriginalDocument({ documentId }: { documentId: string }) {
-  const [url, setUrl] = useState(''),
+  const [blob, setBlob] = useState<Blob | null>(null),
     [mime, setMime] = useState(''),
     [filename, setFilename] = useState('medical-document');
   const action = useAction();
-  useEffect(
-    () => () => {
-      if (url) URL.revokeObjectURL(url);
-    },
-    [url],
-  );
+  const url = useObjectUrl(blob);
   return (
     <div className="bean-medical-original">
       <button
@@ -25,7 +21,7 @@ export function OriginalDocument({ documentId }: { documentId: string }) {
         onClick={() =>
           void action.run(async () => {
             if (url) {
-              setUrl('');
+              setBlob(null);
               return;
             }
             const document = await data<MedicalDocument>('documents/' + documentId);
@@ -35,7 +31,7 @@ export function OriginalDocument({ documentId }: { documentId: string }) {
               headers: await authHeaders(),
             });
             if (!response.ok) throw new Error('Original document is unavailable.');
-            setUrl(URL.createObjectURL(await response.blob()));
+            setBlob(await response.blob());
           }, '')
         }
       >
@@ -49,7 +45,7 @@ export function OriginalDocument({ documentId }: { documentId: string }) {
           mime={mime}
           filename={filename}
           title="Original medical document"
-          onClose={() => setUrl('')}
+          onClose={() => setBlob(null)}
         />
       )}
     </div>

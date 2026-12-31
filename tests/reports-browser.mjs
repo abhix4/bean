@@ -1,7 +1,7 @@
 import { choosePicker } from './search-picker-browser.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { chromium } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
 // Only run against apps/api/tests/browser-worker.ts and its disposable D1/R2.
 const origin = process.env.BEAN_WEB_URL || 'http://localhost:5177';
 const browser = await chromium.launch({
@@ -20,6 +20,7 @@ try {
   await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
   const records = async () => {
     await page.locator('nav').getByRole('link', { name: 'Records', exact: true }).click();
+    await page.getByRole('tab', { name: 'Documents' }).click();
     await page.getByText('More records', { exact: true }).click();
     await page.getByRole('button', { name: 'Reports', exact: true }).click();
   };
@@ -52,36 +53,43 @@ try {
   await page.reload();
   await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
   await page.locator('nav').getByRole('link', { name: 'Records', exact: true }).click();
-  await page.getByLabel('Filter by date').fill('2026-01-01');
-  await page.getByRole('button', { name: 'Measurements', exact: true }).click();
-  await page.getByRole('button', { name: 'Lab results', exact: true }).click();
+  const period = page.getByRole('button', { name: 'Filter records by period' });
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByRole('button', { name: 'Labs', exact: true }).click();
+  await expect(period).toHaveText('7 days');
+  await choosePicker(period, 'Custom');
+  await page.getByLabel('Start date').fill('2026-01-01');
+  await page.getByLabel('End date').fill('2026-01-01');
+  await page.getByRole('button', { name: 'Show all dates', exact: true }).click();
   await page.locator('#lab-record-' + oldId).waitFor();
-  const biomarker = page.getByLabel('Biomarker', { exact: true });
-  assert.equal(await biomarker.inputValue(), '');
+  const biomarker = (name) =>
+    page.locator('.exact-parameters').getByRole('button', { name, exact: true });
+  await expect(biomarker('All')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#lab-record-' + otherId).waitFor();
-  await biomarker.selectOption('Creatinine');
+  await biomarker('Creatinine').click();
   await page.locator('#lab-record-' + oldId).waitFor();
   assert.equal(await page.locator('#lab-record-' + otherId).count(), 0);
-  await biomarker.selectOption('Cystatin C');
+  await biomarker('Cystatin C').click();
   await page.locator('#lab-record-' + otherId).waitFor();
   assert.equal(await page.locator('#lab-record-' + oldId).count(), 0);
-  await biomarker.selectOption('Potassium');
-  await page.getByText('No measurements match these filters.', { exact: true }).waitFor();
+  await biomarker('Potassium').click();
+  await page.getByText('No matching entries', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Show all biomarkers', exact: true }).click();
   await page.locator('#lab-record-' + oldId).waitFor();
   await page.locator('#lab-record-' + otherId).waitFor();
-  await biomarker.selectOption('Creatinine');
-  await page.getByLabel('Filter by date').fill('2020-01-03');
-  await page.getByText('No measurements match these filters.', { exact: true }).waitFor();
+  await biomarker('Creatinine').click();
+  await page.getByLabel('Start date').fill('2020-01-03');
+  await page.getByText('No matching entries', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Show all dates', exact: true }).click();
-  assert.equal(await biomarker.inputValue(), 'Creatinine');
+  await expect(biomarker('Creatinine')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#lab-record-' + oldId).waitFor();
-  await page.getByRole('button', { name: 'Week', exact: true }).click();
+  await choosePicker(period, 'Week');
   await page.getByRole('button', { name: 'Show all dates', exact: true }).click();
   await page.locator('#lab-record-' + oldId).waitFor();
   await page.request.delete(origin + '/api/labs/' + oldId);
   await page.request.delete(origin + '/api/labs/' + otherId);
-  await records();
+  await page.reload();
+  await page.getByRole('button', { name: 'Explore the synthetic demo' }).click();
   async function upload(file) {
     await page
       .getByLabel('Choose medical report')
@@ -116,8 +124,8 @@ try {
     await item.getByText('Saved to Records', { exact: true }).waitFor();
   }
   // Manual custom markers must be editable and available in the history selector.
-  await page.getByRole('button', { name: 'Measurements', exact: true }).click();
-  await page.getByRole('button', { name: 'Lab results', exact: true }).click();
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByRole('button', { name: 'Labs', exact: true }).click();
   await page.getByRole('button', { name: 'Add entry', exact: true }).click();
   const entry = page.getByRole('dialog');
   await entry.getByLabel('Lab marker', { exact: true }).fill('Cystatin C');
@@ -125,8 +133,8 @@ try {
   await entry.getByLabel('Original unit', { exact: true }).fill('mg/L');
   await entry.getByRole('button', { name: 'Save entry', exact: true }).click();
   await page.getByText('1.1 mg/L', { exact: true }).waitFor();
-  const historyMarker = page.getByLabel('Biomarker', { exact: true });
-  await historyMarker.selectOption('Cystatin C');
+  await biomarker('Cystatin C').click();
+  await expect(biomarker('Cystatin C')).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Edit entry' }).click();
   await page.getByRole('dialog').getByLabel('Value', { exact: true }).fill('1.2');
   await page
@@ -178,6 +186,7 @@ try {
   await page.getByRole('button', { name: 'Retry extraction', exact: true }).click();
   await page.getByTestId('extraction-item').waitFor();
   assert.equal(await page.getByLabel('PDF opening password').inputValue(), '');
+  await page.getByText('Manage report', { exact: true }).click();
   await page.getByRole('button', { name: 'Delete report', exact: true }).click();
   await page
     .getByRole('alertdialog')
@@ -203,6 +212,7 @@ try {
     true,
   );
   await item.getByRole('button', { name: 'Save corrections' }).click();
+  await item.locator('.bean-review-warning summary').click();
   await item.getByText(/quoted excerpt does not contain/).waitFor();
   assert.ok(
     await item.getByText('Serum Creatinine · 1.4 mg/dL', { exact: true }).count(),
@@ -217,11 +227,11 @@ try {
     false,
   );
   await page.setViewportSize({ width: 1440, height: 1000 });
-  assert.ok(
-    (await page
-      .getByTestId('mobile-app')
-      .evaluate((e) => e.getBoundingClientRect().width)) <= 430,
+  assert.equal(
+    await page.locator('main').evaluate((e) => e.getBoundingClientRect().width),
+    960,
   );
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 1440);
   await page.setViewportSize({ width: 430, height: 932 });
   await item.getByRole('button', { name: 'View saved laboratory record' }).click();
   await page
@@ -233,6 +243,7 @@ try {
     .getByTestId('extraction-item')
     .getByText('Saved to Records', { exact: true })
     .waitFor();
+  await page.getByText('Manage report', { exact: true }).click();
   await page.getByRole('button', { name: 'Delete report', exact: true }).click();
   await page
     .getByRole('alertdialog')
@@ -242,6 +253,7 @@ try {
   await upload('photo.jpg');
   await extract();
   await save();
+  await page.getByText('Manage report', { exact: true }).click();
   await choosePicker(
     page.getByRole('button', { name: 'When deleting this report' }),
     'delete',
@@ -259,7 +271,9 @@ try {
     .getByText('A clearer place for your lab reports.', { exact: true })
     .waitFor();
   await upload('scanned.pdf');
+  await page.getByRole('button', { name: 'All reports' }).click();
   await page.locator('nav').getByRole('link', { name: 'Profile', exact: true }).click();
+  await page.locator('summary').filter({ hasText: 'Privacy & data' }).click();
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Delete all my data' }).click();
   await page.getByRole('button', { name: 'Explore the synthetic demo' }).waitFor();

@@ -8,6 +8,7 @@ import {
   dateKey,
   total,
   type Kind,
+  type Profile,
   type HealthRecord,
   type HistoryFilter,
   type HistoryQuery,
@@ -82,23 +83,21 @@ export function publicRecord(row: Omit<HealthRecord, 'userId'>) {
     specimenType,
   };
 }
-export function bloodPressureAverage(rows: HealthRecord[]) {
-  if (!rows.length) return null;
-  const round = (n: number) => Math.round((n / rows.length) * 100) / 100;
-  return {
-    systolic: round(rows.reduce((s, r) => s + r.systolic!, 0)),
-    diastolic: round(rows.reduce((s, r) => s + r.diastolic!, 0)),
-    count: rows.length,
-    unit: 'mmHg',
-  };
-}
 export function unitGroups(rows: Omit<HealthRecord, 'userId'>[]) {
-  return [...new Set(rows.map((r) => `${r.marker}\u0000${r.unit}`))].map((key) => {
-    const group = rows
-      .filter((r) => `${r.marker}\u0000${r.unit}` === key)
-      .sort(
-        (a, b) => a.measuredAt.localeCompare(b.measuredAt) || a.id.localeCompare(b.id),
-      );
+  const groups = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const key = `${row.marker}\u0000${row.unit}`;
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
+  }
+  return Array.from(groups.values(), (group) => {
+    group.sort(
+      (a, b) =>
+        a.measuredAt.localeCompare(b.measuredAt) ||
+        a.createdAt.localeCompare(b.createdAt) ||
+        a.id.localeCompare(b.id),
+    );
     return {
       marker: group[0].marker!,
       unit: group[0].unit!,
@@ -122,7 +121,7 @@ function records(repo: Repository, kind: Kind) {
     get,
     async page(input: unknown) {
       const filter = historyQuery.parse(input);
-      if (kind !== 'labs' && (filter.marker || filter.unit))
+      if (kind !== 'labs' && (filter.marker || filter.unit !== undefined))
         throw new AppError(
           400,
           'INVALID_FILTER',
@@ -150,15 +149,16 @@ function records(repo: Repository, kind: Kind) {
           'An idempotency key is required',
         );
       const data = normalize(input);
-      const id = await repo.write(kind, data, key);
-      if (!id) throw new AppError(409, 'CONFLICT', 'Unable to create record');
-      const saved = await get(id);
+      const saved = await repo.insert(kind, data, key);
+      if (!saved) throw new AppError(409, 'CONFLICT', 'Unable to create record');
       if (
-        Object.entries(data).some(([k, v]) =>
-          k === 'checkIn'
-            ? JSON.stringify(saved.checkIn) !== JSON.stringify(v)
-            : saved[k as keyof HealthRecord] !== v,
-        )
+        Object.keys(schemas[kind].shape).some((field) => {
+          const k = field as keyof HealthRecord;
+          const expected = (data as Partial<HealthRecord>)[k] ?? null;
+          return k === 'checkIn'
+            ? JSON.stringify(saved.checkIn) !== JSON.stringify(expected)
+            : saved[k] !== expected;
+        })
       )
         throw new AppError(
           409,
@@ -189,24 +189,27 @@ function records(repo: Repository, kind: Kind) {
         ]),
       );
       const data = normalize({ ...current, ...supplied });
-      if (
-        !(await repo.write(
-          kind,
-          {
-            ...data,
-            ...(kind === 'labs' && data.measuredAt !== previous.measuredAt
-              ? { sourceMedicalDate: null }
-              : {}),
-            ...(kind === 'labs' && previous.sourceType?.startsWith('report')
-              ? { sourceType: 'report_edited' }
-              : {}),
-          },
-          '',
-          id,
-        ))
-      )
-        throw notFound();
-      return get(id);
+      const updated = await repo.update(
+        kind,
+        id,
+        {
+          ...data,
+          ...(kind === 'labs' && data.measuredAt !== previous.measuredAt
+            ? { sourceMedicalDate: null }
+            : {}),
+          ...(kind === 'labs' && previous.sourceType?.startsWith('report')
+            ? { sourceType: 'report_edited' }
+            : {}),
+        },
+        current,
+      );
+      if (!updated)
+        throw new AppError(
+          409,
+          'RECORD_CHANGED',
+          'The record changed. Reload before editing.',
+        );
+      return updated;
     },
     async remove(id: string) {
       resourceId.parse(id);
@@ -278,7 +281,14 @@ export function bloodPressureService(repo: Repository) {
       return (await r.list({ ...filter, limit: 1, page: 1, order: 'desc' }))[0] ?? null;
     },
     async average(filter: HistoryFilter = {}) {
-      return bloodPressureAverage(await r.list({ ...filter, limit: undefined }));
+      const { count, systolic, diastolic } = await repo.bloodPressureStats(filter);
+      if (systolic === null || diastolic === null) return null;
+      return {
+        systolic: Math.round(systolic * 100) / 100,
+        diastolic: Math.round(diastolic * 100) / 100,
+        count,
+        unit: 'mmHg',
+      };
     },
   };
 }
@@ -286,30 +296,49 @@ export function laboratoryService(repo: Repository) {
   const r = records(repo, 'labs');
   return {
     ...r,
-    async importConfirmed(input: unknown, key: string, source: ReportProvenance) {
-      const value = schemas.labs.parse(input);
-      const data = { ...value, measuredAt: new Date(value.measuredAt).toISOString() };
-      const row = await repo.writeConfirmedLab(data, key, source);
-      if (!row)
-        throw new AppError(
-          409,
-          'CONFIRMATION_STOPPED',
-          'The report is no longer available for confirmation. Retry to resume safely.',
-        );
-      if (Object.entries(data).some(([k, v]) => row[k as keyof typeof row] !== v))
-        throw new AppError(
-          409,
-          'IMPORT_CONFLICT',
-          'This imported measurement was changed. Review it in Records.',
-        );
-      return row;
+    async importConfirmed(
+      reportId: string,
+      token: string,
+      selected: { input: unknown; source: ReportProvenance }[],
+    ) {
+      const validated = selected.map(({ input, source }) => {
+        const data = schemas.labs.parse(input);
+        return {
+          ...data,
+          measuredAt: new Date(data.measuredAt).toISOString(),
+          ...source,
+        };
+      });
+      const rows = await repo.writeConfirmedLabs(reportId, token, validated);
+      const byExtraction = new Map(rows.map((row) => [row.reportExtractionId, row]));
+      for (const item of validated) {
+        const row = byExtraction.get(item.extractionId);
+        if (!row)
+          throw new AppError(
+            409,
+            'CONFIRMATION_STOPPED',
+            'The report is no longer available for confirmation. Retry to resume safely.',
+          );
+        if (
+          row.marker !== item.marker ||
+          row.value !== item.value ||
+          row.unit !== item.unit ||
+          row.measuredAt !== item.measuredAt ||
+          row.notes !== item.notes
+        )
+          throw new AppError(
+            409,
+            'IMPORT_CONFLICT',
+            'This imported measurement was changed. Review it in Records.',
+          );
+      }
+      return byExtraction;
     },
     async history(filter: HistoryFilter = {}) {
       return unitGroups(await r.list({ ...filter, order: 'asc', limit: undefined }));
     },
     async latest(filter: HistoryFilter = {}) {
-      const groups = unitGroups(await r.list({ ...filter, limit: undefined }));
-      return groups.map((g) => g.records.at(-1)!);
+      return (await repo.latestLabs(filter)).map(publicRecord);
     },
     async compare(
       marker: HistoryQuery['marker'],
@@ -329,8 +358,25 @@ export function laboratoryService(repo: Repository) {
   };
 }
 export function profileService(repo: Repository) {
+  const get = async (): Promise<Profile> => {
+    const profile = await repo.profile();
+    return {
+      name: profile.name,
+      timezone: profile.timezone,
+      dateOfBirth: profile.dateOfBirth,
+      medicalHistory: profile.medicalHistory,
+      preferredLanguage: profile.preferredLanguage,
+      prescribedFluidTargetMl: profile.prescribedFluidTargetMl,
+      age: profile.age,
+      gender: profile.gender,
+      ckdStage: profile.ckdStage,
+      country: profile.country,
+      dailyLabMarkers: profile.dailyLabMarkers,
+      onboardingCompletedAt: profile.onboardingCompletedAt,
+    };
+  };
   return {
-    get: () => repo.profile(),
+    get,
     async update(input: unknown) {
       const patch = profileSchema
         .partial()
@@ -338,11 +384,11 @@ export function profileService(repo: Repository) {
         .refine((v) => Object.keys(v).length > 0, 'Provide at least one field')
         .parse(input);
       await repo.saveProfile(patch);
-      return repo.profile();
+      return get();
     },
     async completeOnboarding(input: unknown) {
       await repo.completeOnboarding(onboardingSchema.parse(input));
-      return repo.profile();
+      return get();
     },
     remove: () => repo.removeProfile(),
   };
@@ -363,18 +409,30 @@ export function healthService(repo: Repository) {
     const [f, u, bp, labRows, latestBloodPressure, latestLabs] = await Promise.all([
       fluids.list(range),
       urine.list(range),
-      bloodPressure.list(range),
+      bloodPressure.average(range),
       labs.list(range),
       bloodPressure.latest({ to: range.to }),
       labs.latest({ to: range.to }),
     ]);
+    const byDay = (rows: HealthRecord[]) => {
+      const days = new Map<string, HealthRecord[]>();
+      for (const row of rows) {
+        const date = dateKey(row.measuredAt, zone);
+        const group = days.get(date);
+        if (group) group.push(row);
+        else days.set(date, [row]);
+      }
+      return days;
+    };
+    const fluidsByDay = byDay(f),
+      urineByDay = byDay(u);
     return {
       fluidTotal: total(f, 'amountMl'),
       fluidEntries: f.length,
       urinationCount: u.length || null,
       urineOutput: total(u, 'volumeMl'),
       urineVolumeEntries: u.filter((r) => r.volumeMl != null).length,
-      bloodPressureAverage: bloodPressureAverage(bp),
+      bloodPressureAverage: bp,
       latestBloodPressure: latestBloodPressure ? publicRecord(latestBloodPressure) : null,
       latestLabs,
       labGroups: unitGroups(labRows),
@@ -382,8 +440,8 @@ export function healthService(repo: Repository) {
       range: { from: range.from, to: range.to, timezone: zone },
       profile: p,
       daily: range.days.map((day) => {
-        const fd = f.filter((r) => dateKey(r.measuredAt, zone) === day),
-          ud = u.filter((r) => dateKey(r.measuredAt, zone) === day);
+        const fd = fluidsByDay.get(day) ?? [],
+          ud = urineByDay.get(day) ?? [];
         return {
           date: day,
           fluidTotal: total(fd, 'amountMl'),

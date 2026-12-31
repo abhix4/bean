@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from 'react';
-import { conversationStorageKey } from '../../auth/firebase';
+import { rememberConversation } from '../../auth/storage';
 
 export class ChatBoundary extends Component<
   { children: ReactNode },
@@ -23,7 +23,7 @@ export class ChatBoundary extends Component<
         <button onClick={() => window.location.reload()}>Reload app</button>
         <button
           onClick={() => {
-            localStorage.setItem(conversationStorageKey(), crypto.randomUUID());
+            rememberConversation(crypto.randomUUID());
             window.location.reload();
           }}
         >
